@@ -1,0 +1,1628 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>議会報 原稿チェック・自動組版シミュレーター</title>
+<style>
+    /* 完全オフライン・システムフォントベースの清潔感のあるデザイン */
+    :root {
+      --bg-page: #f1f5f9;
+      --bg-card: #ffffff;
+      --bg-subtle: #f8fafc;
+
+      --bg-question: #e2e8f0;
+      --bg-question-soft: #eef2f6;
+      --border: #cbd5e1;
+      --border-strong: #94a3b8;
+      --navy: #1e3a5f;
+      --navy-dark: #132843;
+      --navy-light: #e6eef7;
+      --text: #1e293b;
+      --text-muted: #64748b;
+      --danger: #dc2626;
+      --danger-bg: #fef2f2;
+      --warn: #b45309;
+      --warn-bg: #fffbeb;
+      --ok: #047857;
+      --ok-bg: #ecfdf5;
+      --half-bg: rgba(251, 146, 60, 0.22);
+      --fullnum-bg: rgba(59, 130, 246, 0.14);
+      --purple: #6d28d9;
+      --purple-bg: #f5f3ff;
+      --radius: 10px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04);
+      --cell: 26px;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg-page);
+      color: var(--text);
+      font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", "Meiryo", system-ui, sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    /* ヘッダー */
+    .app-header {
+      background: linear-gradient(135deg, var(--navy-dark), var(--navy));
+      color: #fff;
+      padding: 12px 20px;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.18);
+      position: sticky;
+      top: 0;
+      z-index: 40;
+    }
+    .header-inner {
+      max-width: 1600px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.16);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 16px;
+      letter-spacing: 0.04em;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+    .brand p {
+      margin: 1px 0 0;
+      font-size: 11px;
+      color: #cbd5e1;
+    }
+    .header-badges {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .status-pill {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      white-space: nowrap;
+    }
+    .status-pill.is-ok { background: #059669; border-color: #34d399; }
+    .status-pill.is-warn { background: #d97706; border-color: #fcd34d; }
+    .status-pill.is-danger { background: #dc2626; border-color: #fca5a5; }
+
+    /* レイアウト */
+    .main-grid {
+      max-width: 1600px;
+      margin: 0 auto;
+      padding: 16px;
+      display: grid;
+      grid-template-columns: minmax(380px, 47fr) minmax(420px, 53fr);
+      gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 1080px) {
+      .main-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+
+    /* 一般的なノートPCの幅でも、行末のタグまで見えるようにマスを少し小さくする */
+    @media (min-width: 1081px) and (max-width: 1599px) {
+      :root { --cell: 22px; }
+    }
+
+    .col-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    /* カード */
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+    .card-header {
+      background: var(--bg-subtle);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .card-title {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--navy);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .card-body {
+      padding: 14px;
+    }
+
+    /* フォーム要素 */
+    label.field-label {
+      display: block;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+    input[type="text"], input[type="number"], select, textarea {
+      width: 100%;
+      border: 1px solid var(--border-strong);
+      border-radius: 7px;
+      padding: 7px 10px;
+      font-size: 13px;
+      font-family: inherit;
+      color: var(--text);
+      background: #fff;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--navy);
+      box-shadow: 0 0 0 3px rgba(30, 58, 95, 0.14);
+    }
+    textarea { resize: vertical; line-height: 1.55; }
+
+    .config-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+    .input-unit-wrap { position: relative; }
+    .input-unit-wrap input { padding-right: 26px; font-weight: 700; color: var(--navy); }
+    .input-unit {
+      position: absolute;
+      right: 9px;
+      top: 50%;
+      transform: translateY(-50%);
+      font-size: 11px;
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+
+    /* ボタン */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      padding: 6px 11px;
+      border-radius: 7px;
+      border: 1px solid transparent;
+      font-size: 12px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      transition: background 0.15s, opacity 0.15s;
+      white-space: nowrap;
+    }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary { background: var(--navy); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--navy-dark); }
+    .btn-secondary { background: #fff; color: var(--text); border-color: var(--border-strong); }
+    .btn-secondary:hover:not(:disabled) { background: #f1f5f9; }
+    .btn-soft { background: var(--navy-light); color: var(--navy); border-color: #c5d6e8; }
+    .btn-soft:hover:not(:disabled) { background: #d6e4f2; }
+    .btn-danger-ghost { background: transparent; color: var(--danger); border-color: transparent; padding: 4px 7px; }
+    .btn-danger-ghost:hover:not(:disabled) { background: var(--danger-bg); }
+    .btn-sm { padding: 4px 8px; font-size: 11px; }
+    .btn-word { background: #1d4ed8; color: #fff; }
+    .btn-word:hover:not(:disabled) { background: #1e40af; }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* 段落エディタ */
+    .para-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .para-item {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      background: #fff;
+      transition: border-color 0.15s;
+    }
+    .para-item.is-q {
+      background: var(--bg-question-soft);
+      border-color: #b8c6d8;
+    }
+    .para-item-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 7px;
+    }
+    .para-controls-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .para-label-select {
+      width: auto;
+      min-width: 82px;
+      padding: 4px 8px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--navy);
+    }
+    .para-squeeze-select {
+      width: auto;
+      min-width: 130px;
+      padding: 4px 7px;
+      font-size: 11px;
+    }
+    .para-tools {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+    }
+    .para-foot {
+      margin-top: 5px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    /* タブ */
+    .tabs {
+      display: flex;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-subtle);
+      overflow-x: auto;
+    }
+    .tab-btn {
+      padding: 10px 14px;
+      border: none;
+      border-bottom: 2px solid transparent;
+      background: transparent;
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+      cursor: pointer;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .tab-btn.active {
+      background: #fff;
+      color: var(--navy);
+      border-bottom-color: var(--navy);
+      font-weight: 700;
+    }
+    .tab-count {
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 700;
+      background: #e2e8f0;
+      color: #334155;
+    }
+    .tab-count.has-warn {
+      background: #fde68a;
+      color: #92400e;
+    }
+    .tab-panel { display: none; padding: 14px; }
+    .tab-panel.active { display: block; }
+
+    /* 行数メーター */
+    .meter-box {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+    }
+    .meter-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      margin-bottom: 6px;
+    }
+    .meter-track {
+      height: 10px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .meter-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--ok);
+      transition: width 0.2s, background 0.2s;
+    }
+    .meter-fill.warn { background: #d97706; }
+    .meter-fill.over { background: var(--danger); }
+
+    .alert-banner {
+      padding: 9px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      margin-bottom: 10px;
+      display: none;
+    }
+    .alert-banner.show { display: block; }
+    .alert-banner.danger { background: var(--danger-bg); border: 1px solid #fca5a5; color: var(--danger); }
+    .alert-banner.ok { background: var(--ok-bg); border: 1px solid #6ee7b7; color: var(--ok); }
+
+    /* 凡例 */
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-bottom: 10px;
+    }
+    .legend-item { display: inline-flex; align-items: center; gap: 4px; }
+    .swatch {
+      width: 12px;
+      height: 12px;
+      border-radius: 2px;
+      border: 1px solid #94a3b8;
+      display: inline-block;
+    }
+
+    /* マス目紙面プレビュー */
+    .paper-scroll {
+      overflow-x: auto;
+      padding-bottom: 10px;
+    }
+    .paper-frame {
+      display: inline-block;
+      min-width: 100%;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+    }
+    .paper-heading-preview {
+      font-family: "Hiragino Mincho ProN", "Yu Mincho", "MS PMincho", serif;
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--navy-dark);
+      border-bottom: 2px solid var(--navy);
+      padding-bottom: 6px;
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 10px;
+    }
+    .paper-heading-meta {
+      font-family: system-ui, sans-serif;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+    .grid-row {
+      display: flex;
+      align-items: stretch;
+      min-height: var(--cell);
+    }
+    .grid-rownum {
+      width: 24px;
+      flex: 0 0 24px;
+      font-size: 10px;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      padding-right: 5px;
+      font-family: ui-monospace, monospace;
+    }
+    .grid-rownum.is-over { color: var(--danger); font-weight: 700; }
+
+    /* 左側の別枠（2字分：Q / A / 要望） */
+    .grid-label-col {
+      width: calc(var(--cell) * 2);
+      flex: 0 0 calc(var(--cell) * 2);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 700;
+      padding-right: 4px;
+      color: var(--navy);
+    }
+    .grid-label-col.lbl-q { color: #1e3a5f; }
+    .grid-label-col.lbl-a { color: #334155; }
+    .grid-label-col.lbl-req { color: #047857; }
+
+    /* マス目本体（幅は1行の文字数に合わせてJavaScriptで指定） */
+    .grid-cells {
+      position: relative;
+      box-sizing: content-box;
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      border-left: 1px solid var(--border-strong);
+      border-bottom: 1px solid var(--border-strong);
+      background-image: repeating-linear-gradient(
+        to right,
+        transparent,
+        transparent calc(var(--cell) - 1px),
+        #cbd5e1 calc(var(--cell) - 1px),
+        #cbd5e1 var(--cell)
+      );
+      font-family: "Hiragino Mincho ProN", "Yu Mincho", "MS PMincho", serif;
+    }
+    .grid-row.is-first-in-para .grid-cells {
+      border-top: 1px solid var(--border-strong);
+    }
+    .grid-row.is-q .grid-cells {
+      background-color: var(--bg-question);
+    }
+    .grid-row.is-over .grid-cells {
+      background-color: #fee2e2;
+      border-color: #ef4444;
+    }
+    .grid-cells-inner {
+      display: flex;
+      align-items: center;
+      width: 100%;
+      height: var(--cell);
+    }
+    /* 端数（0.5字）の均等割り付けシミュレーション */
+    .grid-cells-inner.justify-half {
+      justify-content: space-between;
+    }
+    .char-box {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: var(--cell);
+      font-size: 13.5px;
+      color: #0f172a;
+      flex-shrink: 0;
+    }
+    .char-box.is-half { background: var(--half-bg); }
+    .char-box.is-fullnum { background: var(--fullnum-bg); }
+    .char-box.is-squeezed > span {
+      display: inline-block;
+      transform-origin: center center;
+    }
+    .hanging-char {
+      position: absolute;
+      left: 100%;
+      top: 0;
+      width: var(--cell);
+      height: var(--cell);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--danger);
+      font-weight: 700;
+      font-size: 14px;
+    }
+    .grid-meta {
+      padding-left: calc(var(--cell) + 4px);
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      white-space: nowrap;
+      font-size: 10.5px;
+    }
+    .grid-empty { color: var(--text-muted); font-size: 12px; }
+    .tag {
+      display: inline-block;
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 700;
+    }
+    .tag-width { background: #f1f5f9; color: #334155; font-family: ui-monospace, monospace; }
+    .tag-width.over { background: #fee2e2; color: var(--danger); }
+    .tag-half { background: #ffedd5; color: #9a3412; }
+    .tag-hang { background: #fee2e2; color: var(--danger); }
+    .tag-squeeze { background: var(--purple-bg); color: var(--purple); }
+    .tag-manual { background: #e0f2fe; color: #0369a1; }
+
+    /* 校正リスト */
+    .proof-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 520px;
+      overflow-y: auto;
+    }
+    .proof-card {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      background: #fff;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .proof-card.auto { background: var(--warn-bg); border-color: #fcd34d; }
+    .proof-card.ignored { background: #f8fafc; opacity: 0.65; }
+    .proof-info { flex: 1; min-width: 210px; }
+    .proof-title {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--navy);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+    .proof-desc { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+    .proof-where { font-size: 10.5px; color: #475569; margin-top: 3px; }
+    .proof-where mark { background: #fde68a; color: inherit; }
+
+    /* 一括インポート折りたたみ */
+    .import-box {
+      border: 1px dashed var(--border-strong);
+      border-radius: 8px;
+      padding: 10px;
+      background: var(--bg-subtle);
+      margin-top: 8px;
+      display: none;
+    }
+    .import-box.open { display: block; }
+
+    /* 出力プレビュー */
+    .output-area {
+      font-family: ui-monospace, "Hiragino Kaku Gothic ProN", monospace;
+      font-size: 12.5px;
+      background: #f8fafc;
+    }
+
+    /* トースト通知 */
+    .toast-wrap {
+      position: fixed;
+      right: 18px;
+      bottom: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 100;
+      pointer-events: none;
+    }
+    .toast {
+      background: var(--navy-dark);
+      color: #fff;
+      padding: 9px 14px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+      animation: toastAnim 2.6s ease forwards;
+    }
+    .toast.err { background: var(--danger); }
+    @keyframes toastAnim {
+      0% { opacity: 0; transform: translateY(8px); }
+      12% { opacity: 1; transform: translateY(0); }
+      85% { opacity: 1; transform: translateY(0); }
+      100% { opacity: 0; transform: translateY(-4px); }
+    }
+</style>
+</head>
+<body>
+<header class="app-header">
+  <div class="header-inner">
+    <div class="brand">
+      <div class="brand-icon">議</div>
+      <div>
+        <h1>議会報 原稿チェック・自動組版シミュレーター</h1>
+        <p>一般質問ページ用 ／ Q・A・要望 別枠対応 ／ 0.5字計算・禁則処理・手動改行＆長体調整</p>
+      </div>
+    </div>
+    <div class="header-badges">
+      <span id="hdrHeadingBadge" class="status-pill">見出し: 0 / 27字</span>
+      <span id="hdrLinesBadge" class="status-pill">本文: 0 / 18行</span>
+      <span id="hdrProofBadge" class="status-pill">用字指摘: 0件</span>
+    </div>
+  </div>
+</header>
+
+<main class="main-grid">
+  <div class="col-stack">
+    <section class="card">
+      <div class="card-header">
+        <h2 class="card-title">1. 号ごとの基本設定</h2>
+        <button type="button" class="btn btn-secondary btn-sm" id="btnResetCfg">標準値に戻す</button>
+      </div>
+      <div class="card-body">
+        <div class="config-grid">
+          <div>
+            <label class="field-label" for="cfgHeadingMax">個人見出し上限</label>
+            <div class="input-unit-wrap">
+              <input type="number" id="cfgHeadingMax" min="5" max="60" value="27">
+              <span class="input-unit">字</span>
+            </div>
+          </div>
+          <div>
+            <label class="field-label" for="cfgCharsPerLine">本文1行の文字数</label>
+            <div class="input-unit-wrap">
+              <input type="number" id="cfgCharsPerLine" min="10" max="35" value="21">
+              <span class="input-unit">字</span>
+            </div>
+          </div>
+          <div>
+            <label class="field-label" for="cfgMaxLines">本文の最大行数</label>
+            <div class="input-unit-wrap">
+              <input type="number" id="cfgMaxLines" min="5" max="40" value="18">
+              <span class="input-unit">行</span>
+            </div>
+          </div>
+        </div>
+        <div style="margin-top:10px; display:grid; grid-template-columns: 1fr 1.4fr; gap:10px;">
+          <div>
+            <label class="field-label" for="inputMember">議員名（出力用・任意）</label>
+            <input type="text" id="inputMember" placeholder="例：⚫︎⚫︎ 太郎" autocomplete="off">
+          </div>
+          <div>
+            <label class="field-label" for="inputHeading">個人見出し <span id="headingCounter" style="float:right; color:var(--navy);">0 / 27字</span></label>
+            <input type="text" id="inputHeading" placeholder="個人見出しを入力" autocomplete="off">
+          </div>
+        </div>
+        <div id="headingOverWarn" style="display:none; margin-top:6px; font-size:11.5px; color:var(--danger); font-weight:700;"></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <h2 class="card-title" id="editorTitle">2. 段落エディタ（左枠「Q・A・要望」は21字カウント外）</h2>
+        <div class="btn-row">
+          <button type="button" class="btn btn-soft btn-sm" id="btnToggleImport">一括インポート</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="btnPreFormat" title="数字・英字・カッコの全角半角をそろえ、余分な空白と貼り付け由来の改行を取り除きます（⏎ は残ります）">全体事前整形</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="btnLoadSample">サンプル</button>
+        </div>
+      </div>
+      <div class="card-body">
+        <div id="importBox" class="import-box">
+          <label class="field-label" for="importText">議員から届いた原稿を貼り付けて、Q・A・要望ごとに自動分割します</label>
+          <textarea id="importText" rows="5" placeholder="Q 市内の公共施設の老朽化について問う。&#10;A 令和8年度から計画的に改修する。&#10;要望 市民の声を聞いて進めてほしい。"></textarea>
+          <div class="btn-row" style="margin-top:7px; justify-content:flex-end;">
+            <button type="button" class="btn btn-secondary btn-sm" id="btnCloseImport">閉じる</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btnRunImport">分割して取り込む</button>
+          </div>
+        </div>
+        <div id="paraList" class="para-list" style="margin-top:6px;"></div>
+        <div class="btn-row" style="margin-top:12px;">
+          <button type="button" class="btn btn-soft" id="btnAddQ">＋ Q（質問）段落を追加</button>
+          <button type="button" class="btn btn-soft" id="btnAddA">＋ A（答弁）段落を追加</button>
+          <button type="button" class="btn btn-soft" id="btnAddReq">＋ 要望段落を追加</button>
+          <button type="button" class="btn btn-secondary" id="btnAddNone">＋ ラベルなし追加</button>
+        </div>
+        <p style="margin:8px 0 0; font-size:11px; color:var(--text-muted);">※各テキストエリアで「手動改行を挿入」を押すと、カーソル位置に強制改行（<code>⏎</code>）が入り、任意の位置で改行調整できます。</p>
+      </div>
+    </section>
+  </div>
+
+  <div class="col-stack">
+    <section class="card">
+      <div class="tabs">
+        <button type="button" class="tab-btn active" data-tab="preview">紙面プレビュー（マス目）</button>
+        <button type="button" class="tab-btn" data-tab="proof">標準用字用例チェック <span id="tabProofCount" class="tab-count">0</span></button>
+        <button type="button" class="tab-btn" data-tab="output">コピー・Word出力</button>
+      </div>
+
+      <div id="panel-preview" class="tab-panel active">
+        <div class="meter-box">
+          <div class="meter-top">
+            <strong id="meterLabel">本文 0 / 18 行（概算 0.0 字）</strong>
+            <span id="meterRemain" style="color:var(--text-muted); font-weight:600;">残り 18 行</span>
+          </div>
+          <div class="meter-track"><div id="meterFill" class="meter-fill"></div></div>
+        </div>
+        <div id="alertOver" class="alert-banner danger"></div>
+        <div id="alertOk" class="alert-banner ok"></div>
+        <div class="legend">
+          <span class="legend-item"><span class="swatch" style="background:var(--half-bg); border-color:#fb923c;"></span>0.5字（2桁以上の数字・カッコ・. , %）</span>
+          <span class="legend-item"><span class="swatch" style="background:var(--fullnum-bg); border-color:#60a5fa;"></span>1字（1桁数字・英字）</span>
+          <span class="legend-item"><span class="swatch" style="background:var(--bg-question);"></span>Q（質問）網掛け</span>
+          <span class="legend-item" style="color:var(--danger); font-weight:700;">。ぶら下げ</span>
+          <span class="legend-item"><span class="tag tag-half">端数均等</span>文字間を広げて右端を揃える行</span>
+        </div>
+        <div class="paper-scroll">
+          <div class="paper-frame">
+            <div class="paper-heading-preview">
+              <span id="paperHeadingText">個人見出し</span>
+              <span id="paperHeadingMeta" class="paper-heading-meta">0 / 27字</span>
+            </div>
+            <div id="gridPaper"></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="panel-proof" class="tab-panel">
+        <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; padding-bottom:10px; border-bottom:1px solid var(--border);">
+          <div>
+            <strong style="font-size:13px; color:var(--navy);">標準用字用例辞典ベースの校正チェック</strong>
+            <p style="margin:2px 0 0; font-size:11px; color:var(--text-muted);">「置換して訂正」または「今回は無視」を個別に選べます。</p>
+          </div>
+          <div class="btn-row">
+            <button type="button" class="btn btn-secondary btn-sm" id="btnResetIgnored">無視を解除</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btnFixAll">自動置換を一括訂正</button>
+          </div>
+        </div>
+        <div id="proofList" class="proof-list"></div>
+      </div>
+
+      <div id="panel-output" class="tab-panel">
+        <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px;">
+          <div>
+            <strong style="font-size:13px; color:var(--navy);">統一様式の出力</strong>
+            <p id="outputDesc" style="margin:2px 0 0; font-size:11px; color:var(--text-muted);">左列2字幅（Q/A/要望）・右列21字幅（本文）の表形式Word（.docx）で保存できます。</p>
+          </div>
+          <div class="btn-row">
+            <button type="button" class="btn btn-secondary" id="btnCopyText">テキストをコピー</button>
+            <button type="button" class="btn btn-word" id="btnDownloadWord">Word (.docx) ダウンロード</button>
+          </div>
+        </div>
+        <label class="field-label" for="outputPreview">統一フォーマットテキスト（確認用）</label>
+        <textarea id="outputPreview" class="output-area" rows="18" readonly></textarea>
+      </div>
+    </section>
+  </div>
+</main>
+
+<div id="toastWrap" class="toast-wrap" role="status" aria-live="polite"></div>
+
+<script src="js/docx.umd.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  /* =====================================================================
+   * 1. 編集ルール（紙面の決まりが変わったら、ここを直してください）
+   * ===================================================================== */
+
+  // 基本設定の標準値
+  const DEFAULT_CFG = { headingMax: 27, charsPerLine: 21, maxLines: 18 };
+
+  // 0.5字として数える記号。2桁以上の数字も0.5字です。
+  // かぎカッコも0.5字にする場合は「」『』をここに足してください。
+  const HALF_CHARS = '().,%';
+
+  // 行の先頭に置かない文字（行頭禁則）
+  const NO_LINE_START = '、。，．・：；？！)）」』】〕〉》］｝,.%％‰°℃ー～〜々ゝゞヽヾ' +
+    'ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ';
+
+  // 行の末尾に置かない文字（行末禁則）
+  const NO_LINE_END = '(（「『【〔〈《［｛';
+
+  // 行末からはみ出してよい文字（ぶら下げ）
+  const HANGING = '。';
+
+  // 2つ続いたときに行をまたがせない文字
+  const INSEPARABLE = '…‥―—';
+
+  // 「自動（1行減らす）」で使う長体の下限（%）
+  const MIN_AUTO_SQUEEZE = 80;
+
+  // 用字用例ルール
+  //   auto: true  … 「自動置換を一括訂正」の対象（文脈にほぼ左右されないもの）
+  //   auto: false … 前後の文脈で正誤が変わるため、1件ずつ確認するもの
+  const PROOF_RULES = [
+    // --- 補助的な用法はひらがな ---
+    { re: /出来(?=る|な[いかけくら]|ま[すしせ]|た|て|ず|れ|ぬ)/g, to: 'でき', auto: true, desc: '「できる」はひらがな書きにします。' },
+    { re: /(?<=[てで])下さ(?=[いっ])/g, to: 'くださ', auto: true, desc: '「～てください」の補助動詞はひらがな書きにします。' },
+    { re: /(?<=[てで])頂(?=[いかきくけこ])/g, to: 'いただ', auto: true, desc: '「～ていただく」の補助動詞はひらがな書きにします。' },
+    { re: /(?<=[てで])欲し(?=[いかくけ])/g, to: 'ほし', auto: true, desc: '「～てほしい」はひらがな書きにします。' },
+    { re: /(?<![を一合誘招極送引拉筆風])致(?=し(?!方)|す)/g, to: 'いた', auto: false, desc: '「～いたします」の補助動詞はひらがな書きにします。' },
+    { re: /(?<=[てで])行(?=[くきけこっ])/g, to: 'い', auto: false, desc: '「～ていく」はひらがな書き。実際に移動する意味なら漢字のままです。' },
+    { re: /(?<=[てで])見(?=[るたてよ])/g, to: 'み', auto: false, desc: '「～てみる」はひらがな書き。目で見る意味なら漢字のままです。' },
+    { re: /(?<=[てで])置(?=[くきいけこ])/g, to: 'お', auto: false, desc: '「～ておく」はひらがな書き。物を置く意味なら漢字のままです。' },
+    { re: /(?<=[てで])良い/g, to: 'よい', auto: false, desc: '「～てよい」はひらがな書きにします。' },
+    { re: /(?<=[がはも])無(?=[いくかけ])/g, to: 'な', auto: false, desc: '「～がない」はひらがな書きを基本にします。' },
+
+    // --- 形式名詞 ---
+    { re: /(?<=[るたいなうの])事(?=[がをはもにでと、。])/g, to: 'こと', auto: false, desc: '形式名詞の「こと」はひらがな書き。具体的な出来事なら漢字のままです。' },
+    { re: /(?<=[るたいなの])時(?=[はにも、])/g, to: 'とき', auto: false, desc: '「～の場合」の意味なら「とき」。時刻や時点なら漢字のままです。' },
+    { re: /(?<=[のるたがな])為(?=[にの、。で])/g, to: 'ため', auto: true, desc: '「ため」はひらがな書きにします。' },
+    { re: /(?<=[供者民員人])達(?![成す])/g, to: 'たち', auto: false, desc: '接尾語の「たち」はひらがな書きにします。' },
+
+    // --- 助詞・接続の言い回し ---
+    { re: /に於(?=い|け)/g, to: 'にお', auto: true, desc: '「において」「における」はひらがな書きにします。' },
+    { re: /に依(?=り|っ|る)/g, to: 'によ', auto: true, desc: '「による」はひらがな書きにします。' },
+    { re: /に渡(?=り|っ|る)/g, to: 'にわた', auto: false, desc: '期間や範囲の「にわたり」はひらがな書き。橋などを渡る意味なら漢字のままです。' },
+    { re: /にも(?:関わ|関|拘わ|拘)らず/g, to: 'にもかかわらず', auto: true, desc: '「にもかかわらず」はひらがな書きにします。' },
+    { re: /と言う/g, to: 'という', auto: false, desc: '伝聞や説明の「という」はひらがな書き。発言する意味なら漢字のままです。' },
+    { re: /迄/g, to: 'まで', auto: true, desc: '助詞の「まで」はひらがな書きにします。' },
+    { re: /(?<=[年月日回])毎(?=に|の)/g, to: 'ごと', auto: false, desc: '接尾語の「ごと」はひらがな書きにします。' },
+    { re: /づつ/g, to: 'ずつ', auto: true, desc: '現代仮名遣いでは「ずつ」を使います。' },
+    { re: /(?<=[しりきいみえげけ])易い/g, to: 'やすい', auto: true, desc: '「～しやすい」はひらがな書きにします。' },
+
+    // --- 接続詞・副詞・連体詞など ---
+    { re: /又(?=、)/g, to: 'また', auto: true, desc: '接続詞の「また」はひらがな書きにします（「又は」は漢字）。' },
+    { re: /(?<![にをへ])従って(?=、)/g, to: 'したがって', auto: true, desc: '接続詞の「したがって」はひらがな書きにします。' },
+    { re: /但し/g, to: 'ただし', auto: true, desc: '接続詞の「ただし」はひらがな書きにします。' },
+    { re: /尚(?=、)/g, to: 'なお', auto: true, desc: '接続詞の「なお」はひらがな書きにします。' },
+    { re: /且つ/g, to: 'かつ', auto: true, desc: '接続詞の「かつ」はひらがな書きにします。' },
+    { re: /因みに/g, to: 'ちなみに', auto: true, desc: '「ちなみに」はひらがな書きにします。' },
+    { re: /此の/g, to: 'この', auto: true, desc: '「この」はひらがな書きにします。' },
+    { re: /其の/g, to: 'その', auto: true, desc: '「その」はひらがな書きにします。' },
+    { re: /何故/g, to: 'なぜ', auto: true, desc: '「なぜ」はひらがな書きにします。' },
+    { re: /予め/g, to: 'あらかじめ', auto: true, desc: '「あらかじめ」はひらがな書きにします。' },
+    { re: /殆(?:ど|んど)/g, to: 'ほとんど', auto: true, desc: '「ほとんど」はひらがな書きにします。' },
+    { re: /沢山(?!の?[市町村川駅])/g, to: 'たくさん', auto: false, desc: '「たくさん」はひらがな書き。人名・地名なら漢字のままです。' },
+    { re: /色々/g, to: 'いろいろ', auto: true, desc: '「いろいろ」はひらがな書きにします。' },
+    { re: /丁度/g, to: 'ちょうど', auto: true, desc: '「ちょうど」はひらがな書きにします。' },
+    { re: /暫く/g, to: 'しばらく', auto: true, desc: '「しばらく」はひらがな書きにします。' },
+    { re: /敢えて/g, to: 'あえて', auto: true, desc: '「あえて」はひらがな書きにします。' },
+    { re: /宜しく/g, to: 'よろしく', auto: true, desc: '「よろしく」はひらがな書きにします。' },
+    { re: /有(?:難|り難)う/g, to: 'ありがとう', auto: true, desc: '「ありがとう」はひらがな書きにします。' },
+    { re: /貰(?=[いうえおわっ])/g, to: 'もら', auto: true, desc: '「もらう」はひらがな書きにします。' },
+    { re: /概ね/g, to: 'おおむね', auto: false, desc: '「おおむね」はひらがな書きを基本にします。' },
+    { re: /是非(?=と?も?、|とも)/g, to: 'ぜひ', auto: false, desc: '副詞の「ぜひ」はひらがな書き。「是非を問う」は漢字のままです。' },
+
+    // --- 数え方 ---
+    { re: /(?<=[0-9０-９一二三四五六七八九十百数何])[ヶケヵカ](?=[月国年]|所(?!村))/g, to: 'か', auto: true, desc: '数に続く「か月」「か所」などは、ひらがなの「か」を使います。' },
+
+    // --- 送り仮名・表記 ---
+    { re: /(?<![一-龠])行な(?=[わいうえおっ])/g, to: '行', auto: true, desc: '「行う」と送ります。' },
+    { re: /表わ(?=[さしすせそ])/g, to: '表', auto: true, desc: '「表す」と送ります。' },
+    { re: /終(?=[るり])/g, to: '終わ', auto: true, desc: '「終わる」と送ります。' },
+    { re: /(?<!大)変(?=[るりっ])/g, to: '変わ', auto: true, desc: '「変わる」と送ります。' },
+    { re: /少い/g, to: '少ない', auto: true, desc: '「少ない」と送ります。' },
+    { re: /当り前/g, to: '当たり前', auto: true, desc: '「当たり前」と送ります。' },
+    { re: /引続き/g, to: '引き続き', auto: true, desc: '「引き続き」と送ります。' },
+    { re: /取組(?=[むまもん](?!の))/g, to: '取り組', auto: true, desc: '動詞は「取り組む」と送ります。' },
+    { re: /取り?組み(?=[をがはのにもと、。])/g, to: '取組', auto: false, desc: '名詞は「取組」と書きます（動詞は「取り組む」）。' },
+    { re: /手続き/g, to: '手続', auto: false, desc: '名詞は「手続」と書きます。' },
+    { re: /一諸/g, to: '一緒', auto: true, desc: '「一緒」の誤字です。' },
+
+    // --- 文法・記号 ---
+    { re: /(?<=見|食べ|来|出|受け|決め|考え)れ(?=る|な[いかく]|ま[すせ])/g, to: 'られ', auto: false, desc: '「ら抜き言葉」の可能性があります。' },
+    { re: /。{2,}/g, to: '。', auto: true, desc: '句点が重なっています。' },
+    { re: /、{2,}/g, to: '、', auto: true, desc: '読点が重なっています。' }
+  ];
+
+  // サンプル原稿
+  const SAMPLE = {
+    member: '⚫︎⚫︎ 太郎',
+    heading: '公共施設の老朽化対策と子どもの居場所づくり',
+    paras: [
+      { label: 'Q', text: '市内の公共施設は、築30年以上の建物が62.5%を占める。老朽化への対応を問う。' },
+      { label: 'A', text: '令和8年度から10か年で計画的に改修する。利用者の安全を最優先に、優先順位を付けて進めていく。' },
+      { label: 'Q', text: '放課後に子どもが安心して過ごせる場所が不足している。空き教室を活用出来ないか。' },
+      { label: 'A', text: '小学校3校で試行し、効果を検証する。課題を整理した上で、全16校への拡大を検討する。' },
+      { label: '要望', text: '地域によって差が出ないよう、市民の声を聞いて進めて欲しい。' }
+    ]
+  };
+
+  /* =====================================================================
+   * 2. 文字の正規化と字数計算
+   * ===================================================================== */
+
+  const BREAK = '⏎';
+
+  const toHalf = (s) => s.replace(/[！-～]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
+  const toFull = (s) => s.replace(/[!-~]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0xFEE0));
+
+  // 異体字セレクターや結合文字を含めて、見た目の1文字ずつに分ける
+  const segmenter = typeof Intl !== 'undefined' && Intl.Segmenter
+    ? new Intl.Segmenter('ja', { granularity: 'grapheme' }) : null;
+  function splitChars(s) {
+    return segmenter ? Array.from(segmenter.segment(s), (x) => x.segment) : Array.from(s);
+  }
+
+  // 0.5字の文字は半角、1字の文字は全角にそろえる（改行と ⏎ はそのまま）
+  function normalizeWidth(text) {
+    return String(text)
+      .replace(/\r\n?/g, '\n')
+      .normalize('NFC')
+      .replace(/[｡-ﾟ]+/g, (s) => s.normalize('NFKC'))
+      .replace(/[！-～]+/g, toHalf)
+      .replace(/[\t ]/g, '　')
+      .replace(/\d+(?:[.,]\d+)*|[!-~]/g, (s) => {
+        if (/^\d/.test(s)) return s.replace(/\D/g, '').length >= 2 ? s : toFull(s);
+        if (s === ',') return '、';   // 数字の間にないカンマは読点とみなす
+        return HALF_CHARS.includes(s) ? s : toFull(s);
+      });
+  }
+
+  // 事前整形：表記幅をそろえ、余分な空白と貼り付け由来の改行を取り除く
+  function preFormat(text) {
+    return normalizeWidth(text)
+      .replace(/　{2,}/g, '　')
+      .split('\n').map((l) => l.replace(/^　+|　+$/g, '')).join('\n')
+      .replace(/(?<!⏎)\n/g, '')
+      .replace(/([。、])　+/g, '$1')
+      .trim();
+  }
+
+  // 正規化済みの1文字の幅。0.5字を1、1字を2として整数で扱う
+  const unitOf = (ch) => (/^\d$/.test(ch) || HALF_CHARS.includes(ch) ? 1 : 2);
+
+  function countChars(text) {
+    return splitChars(normalizeWidth(text).replace(/[⏎\n]/g, ''))
+      .reduce((n, ch) => n + unitOf(ch), 0) / 2;
+  }
+
+  const fmt1 = (n) => n.toFixed(1);
+  const fmtCount = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
+
+  /* =====================================================================
+   * 3. 組版（行分割）
+   * ===================================================================== */
+
+  // 行の途中で切れない単位に分ける。2桁以上の数字は1つのかたまりとして扱う
+  function toAtoms(segment) {
+    const atoms = [];
+    for (const part of segment.split(/(\d+(?:[.,]\d+)*)/)) {
+      if (!part) continue;
+      if (/^\d/.test(part)) atoms.push({ chars: Array.from(part), units: part.length });
+      else for (const ch of splitChars(part)) atoms.push({ chars: [ch], units: unitOf(ch) });
+    }
+    return atoms;
+  }
+
+  // atoms[i] の直前で改行してよいか
+  function canBreakBefore(atoms, i) {
+    const prev = atoms[i - 1].chars[atoms[i - 1].chars.length - 1];
+    const next = atoms[i].chars[0];
+    if (NO_LINE_START.includes(next)) return false;
+    if (NO_LINE_END.includes(prev)) return false;
+    if (prev === next && INSEPARABLE.includes(next)) return false;
+    return true;
+  }
+
+  // 手動改行で区切られた1区間を行に分ける
+  function breakSegment(segment, charsPerLine, pct) {
+    const atoms = toAtoms(segment);
+    if (!atoms.length) return [{ chars: [], width: 0, hang: '', last: true }];
+    const capacity = charsPerLine * 2 * 100;
+    const lines = [];
+    let start = 0;
+    while (start < atoms.length) {
+      let used = 0;
+      let end = start;
+      while (end < atoms.length && used + atoms[end].units * pct <= capacity) {
+        used += atoms[end].units * pct;
+        end++;
+      }
+      if (end === start) end = start + 1;   // 1行より長い数字は、そのまま1行に置く
+      let hang = '';
+      let next = end;
+      if (end < atoms.length) {
+        const ch = atoms[end].chars[0];
+        if (HANGING.includes(ch) && (end + 1 === atoms.length || canBreakBefore(atoms, end + 1))) {
+          hang = ch;
+          next = end + 1;
+        } else {
+          let b = end;
+          while (b > start && !canBreakBefore(atoms, b)) b--;
+          if (b > start) end = b;           // 禁則に触れない位置まで戻す（追い出し）
+          next = end;
+        }
+      }
+      const taken = atoms.slice(start, end);
+      lines.push({
+        chars: taken.flatMap((a) => a.chars),
+        width: taken.reduce((n, a) => n + a.units, 0) * pct / 200,
+        hang,
+        last: next >= atoms.length
+      });
+      start = next;
+    }
+    return lines;
+  }
+
+  function layoutText(text, charsPerLine, pct) {
+    if (!text.replace(/[⏎\s]/g, '')) return [];
+    const segments = normalizeWidth(text).split(/⏎\n?|\n/);
+    while (segments.length && !segments[segments.length - 1].trim()) segments.pop();
+    return segments.flatMap((seg, i) => {
+      const lines = breakSegment(seg, charsPerLine, pct);
+      lines[lines.length - 1].manual = i < segments.length - 1;
+      return lines;
+    });
+  }
+
+  // 長体の指定を反映して段落を組む
+  function layoutPara(para, charsPerLine) {
+    let pct = 100;
+    let lines = layoutText(para.text, charsPerLine, 100);
+    if (para.squeeze === 'auto') {
+      for (let p = 99; p >= MIN_AUTO_SQUEEZE && lines.length > 1; p--) {
+        const tried = layoutText(para.text, charsPerLine, p);
+        if (tried.length < lines.length) { pct = p; lines = tried; break; }
+      }
+    } else if (para.squeeze !== '100') {
+      pct = Number(para.squeeze);
+      lines = layoutText(para.text, charsPerLine, pct);
+    }
+    for (const l of lines) l.justify = !l.last && charsPerLine - l.width > 0.001;
+    return { pct, lines };
+  }
+
+  /* =====================================================================
+   * 4. 状態
+   * ===================================================================== */
+
+  let nextId = 1;
+  const newPara = (label, text) => ({ id: nextId++, label, text: text || '', squeeze: '100' });
+
+  const state = {
+    cfg: { ...DEFAULT_CFG },
+    paras: [newPara('Q'), newPara('A')],
+    ignored: new Set(),
+    layouts: [],
+    hits: []
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const cfgInputs = { headingMax: $('cfgHeadingMax'), charsPerLine: $('cfgCharsPerLine'), maxLines: $('cfgMaxLines') };
+
+  function el(tag, attrs, ...children) {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (k === 'class') node.className = v;
+      else if (k === 'style') node.style.cssText = v;
+      else if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
+      else if (v === true) node.setAttribute(k, '');
+      else if (v !== false && v != null) node.setAttribute(k, v);
+    }
+    node.append(...children.filter((c) => c != null));
+    return node;
+  }
+
+  function toast(msg, isErr) {
+    const t = el('div', { class: 'toast' + (isErr ? ' err' : '') }, msg);
+    $('toastWrap').append(t);
+    setTimeout(() => t.remove(), 2600);
+  }
+
+  const labelName = (label) => label || 'ラベルなし';
+  const hasContent = () => state.paras.some((p) => p.text.trim());
+
+  /* =====================================================================
+   * 5. 段落エディタ
+   * ===================================================================== */
+
+  const SQUEEZE_OPTIONS = [
+    ['100', '長体なし'], ['auto', '長体: 自動（1行減らす）'],
+    ['95', '長体 95%'], ['90', '長体 90%'], ['85', '長体 85%'], ['80', '長体 80%']
+  ];
+
+  // カーソル位置に ⏎ を入れる。execCommand を使うと Ctrl+Z で戻せる
+  function insertBreak(ta) {
+    ta.focus();
+    const ins = BREAK + '\n';
+    if (!document.execCommand('insertText', false, ins)) {
+      ta.setRangeText(ins, ta.selectionStart, ta.selectionEnd, 'end');
+      ta.dispatchEvent(new Event('input'));
+    }
+  }
+
+  function movePara(index, delta) {
+    const [p] = state.paras.splice(index, 1);
+    state.paras.splice(index + delta, 0, p);
+    renderParas();
+  }
+
+  function removePara(index) {
+    const p = state.paras[index];
+    if (p.text.trim() && !confirm(`段落${index + 1}（${labelName(p.label)}）を削除しますか？`)) return;
+    state.paras.splice(index, 1);
+    renderParas();
+  }
+
+  function renderParas() {
+    $('paraList').replaceChildren(...state.paras.map((p, i) => {
+      const n = i + 1;
+      const ta = el('textarea', {
+        rows: 3, 'aria-label': `段落${n}の本文`, placeholder: '本文を入力',
+        oninput: () => { p.text = ta.value; refresh(); },
+        onkeydown: (e) => {
+          // 日本語変換を確定する Enter では改行を入れない
+          if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); insertBreak(ta); }
+        }
+      });
+      ta.value = p.text;
+
+      const option = ([value, text], current) => {
+        const o = el('option', { value }, text);
+        o.selected = value === current;
+        return o;
+      };
+      const labelSel = el('select', {
+        class: 'para-label-select', 'aria-label': `段落${n}のラベル`,
+        onchange: () => {
+          p.label = labelSel.value;
+          item.classList.toggle('is-q', p.label === 'Q');
+          refresh();
+        }
+      }, ...[['Q', 'Q'], ['A', 'A'], ['要望', '要望'], ['', 'なし']].map((o) => option(o, p.label)));
+      const squeezeSel = el('select', {
+        class: 'para-squeeze-select', 'aria-label': `段落${n}の長体`,
+        onchange: () => { p.squeeze = squeezeSel.value; refresh(); }
+      }, ...SQUEEZE_OPTIONS.map((o) => option(o, p.squeeze)));
+
+      const item = el('div', { class: 'para-item' + (p.label === 'Q' ? ' is-q' : '') },
+        el('div', { class: 'para-item-head' },
+          el('div', { class: 'para-controls-left' }, labelSel, squeezeSel),
+          el('div', { class: 'para-tools' },
+            el('button', { type: 'button', class: 'btn btn-soft btn-sm', onclick: () => insertBreak(ta) }, '手動改行を挿入'),
+            el('button', { type: 'button', class: 'btn btn-secondary btn-sm', 'aria-label': `段落${n}を上へ`, disabled: i === 0, onclick: () => movePara(i, -1) }, '↑'),
+            el('button', { type: 'button', class: 'btn btn-secondary btn-sm', 'aria-label': `段落${n}を下へ`, disabled: i === state.paras.length - 1, onclick: () => movePara(i, 1) }, '↓'),
+            el('button', { type: 'button', class: 'btn btn-danger-ghost btn-sm', 'aria-label': `段落${n}を削除`, onclick: () => removePara(i) }, '削除'))),
+        ta,
+        el('div', { class: 'para-foot' }, el('span', { id: `paraCount${p.id}` }), el('span', { id: `paraNote${p.id}` })));
+      return item;
+    }));
+    refresh();
+  }
+
+  function addPara(label) {
+    state.paras.push(newPara(label));
+    renderParas();
+    $('paraList').lastElementChild.querySelector('textarea').focus();
+  }
+
+  /* =====================================================================
+   * 6. 一括インポート
+   * ===================================================================== */
+
+  const LABEL_WORDS = [
+    [/^(?:Q|問|質問|質)$/i, 'Q'], [/^(?:A|答|答弁)$/i, 'A'], [/^(?:要望|要)$/, '要望']
+  ];
+
+  // 行頭のラベルを読み取る。見つからなければ null
+  function readLabel(line) {
+    const word = '(Q|A|質問|答弁|要望|問|答|質|要)';
+    const half = line.replace(/[！-～]/g, toHalf);   // 1文字ずつ対応するので位置は変わらない
+    const m =
+      half.match(new RegExp(`^\\s*[\\[(【〔<〈]\\s*${word}\\s*\\d*\\s*[\\])】〕>〉]\\s*[:.、・]?\\s*`, 'i')) ||
+      half.match(new RegExp(`^\\s*${word}\\s*\\d*\\s*(?:[:.、・]\\s*|\\s+|$)`, 'i')) ||
+      half.match(/^\s*(Q|A)(?=[ぁ-ん一-龠「『])/i);
+    if (!m) return null;
+    return { label: LABEL_WORDS.find(([re]) => re.test(m[1]))[1], rest: line.slice(m[0].length) };
+  }
+
+  function parseImport(text) {
+    const paras = [];
+    let blank = false;
+    for (const line of text.replace(/\r\n?/g, '\n').split('\n')) {
+      if (!line.trim()) { blank = true; continue; }
+      const found = readLabel(line);
+      const cur = paras[paras.length - 1];
+      if (found) paras.push({ label: found.label, text: found.rest });
+      else if (!cur || (blank && !cur.label)) paras.push({ label: '', text: line });
+      else cur.text += (cur.text ? '\n' : '') + line;
+      blank = false;
+    }
+    return paras.map((p) => newPara(p.label, preFormat(p.text))).filter((p) => p.text);
+  }
+
+  function runImport() {
+    const paras = parseImport($('importText').value);
+    if (!paras.length) { toast('取り込む原稿を貼り付けてください', true); return; }
+    // 入力済みの段落は消さず、後ろに追加する
+    state.paras = state.paras.filter((p) => p.text.trim()).concat(paras);
+    $('importText').value = '';
+    $('importBox').classList.remove('open');
+    renderParas();
+    toast(`${paras.length}段落を取り込みました`);
+  }
+
+  /* =====================================================================
+   * 7. 用字用例チェック
+   * ===================================================================== */
+
+  // チェック対象（見出しと各段落）を同じ形で扱う
+  function proofTargets() {
+    return [
+      { key: 'heading', where: '個人見出し', get: () => $('inputHeading').value, set: (v) => { $('inputHeading').value = v; } },
+      ...state.paras.map((p, i) => ({
+        key: `p${p.id}`, where: `段落${i + 1}（${labelName(p.label)}）`,
+        get: () => p.text, set: (v) => { p.text = v; }
+      }))
+    ];
+  }
+
+  function findHits() {
+    const hits = [];
+    for (const target of proofTargets()) {
+      const text = target.get();
+      const found = [];
+      PROOF_RULES.forEach((rule, r) => {
+        for (const m of text.matchAll(rule.re)) {
+          const start = m.index;
+          const end = start + m[0].length;
+          if (found.some((h) => start < h.end && end > h.start)) continue;
+          const before = text.slice(Math.max(0, start - 8), start);
+          const after = text.slice(end, end + 8);
+          found.push({
+            target, rule, start, end, from: m[0], before, after,
+            key: [target.key, r, before, m[0], after].join('|')
+          });
+        }
+      });
+      hits.push(...found.sort((a, b) => a.start - b.start));
+    }
+    return hits;
+  }
+
+  const applyFix = (h) => {
+    const t = h.target.get();
+    h.target.set(t.slice(0, h.start) + h.rule.to + t.slice(h.end));
+  };
+
+  function fixAll() {
+    const hits = state.hits.filter((h) => h.rule.auto && !state.ignored.has(h.key));
+    if (!hits.length) { toast('自動置換できる指摘はありません'); return; }
+    // 後ろから直すと、手前の指摘の位置がずれない
+    hits.sort((a, b) => b.start - a.start).forEach(applyFix);
+    renderParas();
+    toast(`${hits.length}件を訂正しました`);
+  }
+
+  function renderProof() {
+    const active = state.hits.filter((h) => !state.ignored.has(h.key));
+    const ignored = state.hits.filter((h) => state.ignored.has(h.key));
+    const cards = [...active, ...ignored].map((h) => {
+      const isIgnored = state.ignored.has(h.key);
+      // 送り仮名まで見せると、どう変わるかが分かりやすい
+      const tail = (h.after.match(/^[ぁ-ん]/) || [''])[0];
+      return el('div', { class: 'proof-card' + (isIgnored ? ' ignored' : h.rule.auto ? ' auto' : '') },
+        el('div', { class: 'proof-info' },
+          el('div', { class: 'proof-title' }, `「${h.from}${tail}」→「${h.rule.to}${tail}」`,
+            el('span', { class: 'tag ' + (h.rule.auto ? 'tag-half' : 'tag-manual') }, h.rule.auto ? '自動置換' : '要確認'),
+            isIgnored ? el('span', { class: 'tag tag-width' }, '無視中') : null),
+          el('div', { class: 'proof-desc' }, h.rule.desc),
+          el('div', { class: 'proof-where' }, `${h.target.where}：…${h.before}`, el('mark', null, h.from), `${h.after}…`)),
+        isIgnored ? null : el('div', { class: 'btn-row' },
+          el('button', { type: 'button', class: 'btn btn-primary btn-sm', onclick: () => { applyFix(h); renderParas(); } }, '置換して訂正'),
+          el('button', { type: 'button', class: 'btn btn-secondary btn-sm', onclick: () => { state.ignored.add(h.key); refresh(); } }, '今回は無視')));
+    });
+    $('proofList').replaceChildren(...(cards.length ? cards : [el('div', { class: 'proof-desc' }, '用字の指摘はありません。')]));
+
+    $('tabProofCount').textContent = active.length;
+    $('tabProofCount').classList.toggle('has-warn', active.length > 0);
+    $('hdrProofBadge').textContent = `用字指摘: ${active.length}件`;
+    setPill($('hdrProofBadge'), !hasContent() && !$('inputHeading').value ? '' : active.length ? 'is-warn' : 'is-ok');
+    $('btnResetIgnored').disabled = !ignored.length;
+    $('btnFixAll').disabled = !active.some((h) => h.rule.auto);
+  }
+
+  /* =====================================================================
+   * 8. 紙面プレビュー
+   * ===================================================================== */
+
+  function setPill(node, cls) {
+    node.className = 'status-pill' + (cls ? ' ' + cls : '');
+  }
+
+  function renderHeading() {
+    const max = state.cfg.headingMax;
+    const text = normalizeWidth($('inputHeading').value.trim());
+    const n = countChars(text);
+    const over = n > max;
+    const count = `${fmtCount(n)} / ${max}字`;
+    $('headingCounter').textContent = count;
+    $('headingCounter').style.color = over ? 'var(--danger)' : 'var(--navy)';
+    $('paperHeadingText').textContent = text || '個人見出し';
+    $('paperHeadingMeta').textContent = count;
+    $('hdrHeadingBadge').textContent = `見出し: ${count}`;
+    setPill($('hdrHeadingBadge'), over ? 'is-danger' : n ? 'is-ok' : '');
+    $('headingOverWarn').style.display = over ? 'block' : 'none';
+    $('headingOverWarn').textContent = over ? `個人見出しが上限を ${fmtCount(n - max)}字 超えています。` : '';
+  }
+
+  function renderCharBox(ch, pct) {
+    const units = unitOf(ch);
+    const cls = ['char-box'];
+    if (units === 1) cls.push('is-half');
+    else if (/^[０-９Ａ-Ｚａ-ｚ]$/.test(ch)) cls.push('is-fullnum');
+    if (pct < 100) cls.push('is-squeezed');
+    const glyph = el('span', pct < 100 ? { style: `transform:scaleX(${pct / 100})` } : null, ch);
+    return el('span', { class: cls.join(' '), style: `width:calc(var(--cell) * ${units * pct / 200})` }, glyph);
+  }
+
+  function renderGrid() {
+    const { charsPerLine, maxLines } = state.cfg;
+    const rows = [];
+    state.paras.forEach((p, i) => {
+      const { lines, pct } = state.layouts[i];
+      lines.forEach((line, j) => {
+        const no = rows.length + 1;
+        const over = no > maxLines;
+        const cls = ['grid-row'];
+        if (j === 0) cls.push('is-first-in-para');
+        if (p.label === 'Q') cls.push('is-q');
+        if (over) cls.push('is-over');
+        const lblCls = { Q: ' lbl-q', A: ' lbl-a', 要望: ' lbl-req' }[p.label] || '';
+        rows.push(el('div', { class: cls.join(' ') },
+          el('div', { class: 'grid-rownum' + (over ? ' is-over' : '') }, String(no)),
+          el('div', { class: 'grid-label-col' + lblCls }, j === 0 ? p.label : ''),
+          el('div', { class: 'grid-cells', style: `width:calc(var(--cell) * ${charsPerLine})` },
+            el('div', { class: 'grid-cells-inner' + (line.justify ? ' justify-half' : '') }, ...line.chars.map((ch) => renderCharBox(ch, pct))),
+            line.hang ? el('span', { class: 'hanging-char' }, line.hang) : null),
+          el('div', { class: 'grid-meta' },
+            el('span', { class: 'tag tag-width' + (over ? ' over' : '') }, `${fmt1(line.width)}字`),
+            line.justify ? el('span', { class: 'tag tag-half' }, '端数均等') : null,
+            line.hang ? el('span', { class: 'tag tag-hang' }, 'ぶら下げ') : null,
+            pct < 100 ? el('span', { class: 'tag tag-squeeze' }, `長体${pct}%`) : null,
+            line.manual ? el('span', { class: 'tag tag-manual' }, '手動改行') : null)));
+      });
+    });
+    $('gridPaper').replaceChildren(...(rows.length ? rows : [el('div', { class: 'grid-empty' }, '本文を入力すると、ここにマス目で表示されます。')]));
+  }
+
+  function renderMeter() {
+    const { maxLines } = state.cfg;
+    const total = state.layouts.reduce((n, l) => n + l.lines.length, 0);
+    const chars = state.paras.reduce((n, p) => n + countChars(p.text), 0);
+    const remain = maxLines - total;
+    const over = remain < 0;
+    $('meterLabel').textContent = `本文 ${total} / ${maxLines} 行（概算 ${fmt1(chars)} 字）`;
+    $('meterRemain').textContent = over ? `${-remain} 行オーバー` : `残り ${remain} 行`;
+    $('meterRemain').style.color = over ? 'var(--danger)' : 'var(--text-muted)';
+    $('meterFill').style.width = `${Math.min(100, total / maxLines * 100)}%`;
+    $('meterFill').className = 'meter-fill' + (over ? ' over' : remain === 0 ? ' warn' : '');
+    $('hdrLinesBadge').textContent = `本文: ${total} / ${maxLines}行`;
+    setPill($('hdrLinesBadge'), over ? 'is-danger' : total ? 'is-ok' : '');
+    $('alertOver').classList.toggle('show', over);
+    $('alertOver').textContent = over ? `本文が ${-remain} 行オーバーしています。文章を短くするか、長体で調整してください。` : '';
+    $('alertOk').classList.toggle('show', !over && total > 0);
+    $('alertOk').textContent = over ? '' : remain === 0 ? `ちょうど ${maxLines} 行に収まっています。` : `${maxLines} 行以内に収まっています（残り ${remain} 行）。`;
+  }
+
+  function renderParaFoot() {
+    state.paras.forEach((p, i) => {
+      const { lines, pct } = state.layouts[i];
+      $(`paraCount${p.id}`).textContent = `${fmtCount(countChars(p.text))}字 ／ ${lines.length}行`;
+      $(`paraNote${p.id}`).textContent = p.squeeze !== 'auto' || !lines.length ? ''
+        : pct < 100 ? `長体${pct}%で1行減りました` : `長体${MIN_AUTO_SQUEEZE}%まででは行が減りません`;
+    });
+  }
+
+  /* =====================================================================
+   * 9. 出力（テキスト・Word）
+   * ===================================================================== */
+
+  // 自動の折り返しは入れず、手動改行だけを反映する
+  function buildOutputText() {
+    const head = [];
+    const member = $('inputMember').value.trim();
+    const heading = normalizeWidth($('inputHeading').value.trim());
+    if (member) head.push(`【議員名】${member}`);
+    if (heading) head.push(`【個人見出し】${heading}`);
+    const body = state.paras.filter((p) => p.text.trim()).map((p) => {
+      const indent = '　'.repeat(p.label ? toFull(p.label).length + 1 : 0);
+      const lines = normalizeWidth(p.text).replace(/⏎\n?/g, '\n').trimEnd().split('\n');
+      return (p.label ? toFull(p.label) + '　' : '') + lines.join('\n' + indent);
+    });
+    return [head.join('\n'), body.join('\n')].filter(Boolean).join('\n\n');
+  }
+
+  async function copyText() {
+    const ta = $('outputPreview');
+    if (!ta.value) { toast('出力する原稿がありません', true); return; }
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(ta.value);
+      ok = true;
+    } catch (e) {
+      ta.select();
+      ok = document.execCommand('copy');
+    }
+    toast(ok ? 'テキストをコピーしました' : 'コピーできませんでした。テキストを選択してコピーしてください', !ok);
+  }
+
+  function buildWordDocument() {
+    const D = window.docx;
+    const PT = 10.5;                      // 本文の文字サイズ（ポイント）
+    const EM = PT * 20;                   // 1字分の幅（twip）
+    const FONT = { ascii: 'ＭＳ 明朝', hAnsi: 'ＭＳ 明朝', eastAsia: 'ＭＳ 明朝', cs: 'ＭＳ 明朝' };
+    const run = (text, opt) => new D.TextRun({ text, font: FONT, size: PT * 2, ...opt });
+    // 英数字の前後に自動で入る隙間を切り、プレビューの字数と合わせる
+    const para = (children, opt) => new D.Paragraph({
+      children, autoSpaceLatinAndEastAsianText: false, autoSpaceEastAsianText: false, ...opt
+    });
+
+    const colLabel = EM * 2.5 + 160;    // 「要望」が折り返さないよう少し余裕を持たせる
+    // 右列は、ぶら下げの「。」が次の行に送られないよう1字分の余白を足す
+    const colBody = EM * (state.cfg.charsPerLine + 1) + 160;
+    const cell = (width, shaded, child) => new D.TableCell({
+      width: { size: width, type: D.WidthType.DXA },
+      margins: { top: 40, bottom: 40, left: 80, right: 80 },
+      shading: shaded ? { type: D.ShadingType.CLEAR, color: 'auto', fill: 'E2E8F0' } : undefined,
+      children: [child]
+    });
+
+    const rows = [];
+    state.paras.forEach((p, i) => {
+      const { lines, pct } = state.layouts[i];
+      if (!lines.length) return;
+      const shaded = p.label === 'Q';
+      rows.push(new D.TableRow({
+        cantSplit: true,
+        children: [
+          cell(colLabel, shaded, para([run(toFull(p.label), { bold: true })], { alignment: D.AlignmentType.CENTER })),
+          cell(colBody, shaded, para(lines.map((l, j) => run(l.chars.join('') + l.hang, {
+            break: j ? 1 : undefined, scale: pct < 100 ? pct : undefined
+          }))))
+        ]
+      }));
+    });
+
+    const member = $('inputMember').value.trim();
+    const heading = normalizeWidth($('inputHeading').value.trim());
+    const children = [];
+    if (member) children.push(para([run(`議員名：${member}`)], { spacing: { after: 80 } }));
+    if (heading) children.push(para([run(heading, { bold: true, size: 28 })], { spacing: { after: 160 } }));
+    children.push(new D.Table({
+      width: { size: colLabel + colBody, type: D.WidthType.DXA },
+      columnWidths: [colLabel, colBody],
+      layout: D.TableLayoutType.FIXED,
+      rows
+    }));
+    children.push(para([]));   // Wordは表の後ろに段落が必要
+
+    return new D.Document({
+      title: '議会報 一般質問原稿',
+      creator: '',
+      sections: [{
+        properties: { page: {
+          size: { width: 11906, height: 16838 },   // A4
+          margin: { top: 1134, bottom: 1134, left: 1134, right: 1134 }
+        } },
+        children
+      }]
+    });
+  }
+
+  async function downloadWord() {
+    if (!hasContent()) { toast('出力する本文がありません', true); return; }
+    if (!window.docx) { toast('js/docx.umd.js を読み込めません。フォルダー構成を確認してください', true); return; }
+    try {
+      const blob = await window.docx.Packer.toBlob(buildWordDocument());
+      const name = $('inputMember').value.trim().replace(/[\\/:*?"<>|\s\uFE0E\uFE0F]/g, '');
+      const url = URL.createObjectURL(blob);
+      const a = el('a', { href: url, download: `議会報原稿${name ? '_' + name : ''}.docx` });
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      toast('Wordファイルを保存しました');
+    } catch (e) {
+      console.error(e);
+      toast('Wordファイルを作成できませんでした', true);
+    }
+  }
+
+  /* =====================================================================
+   * 10. 画面の更新とイベント
+   * ===================================================================== */
+
+  function readCfg() {
+    for (const [key, input] of Object.entries(cfgInputs)) {
+      const v = Math.round(Number(input.value));
+      state.cfg[key] = input.value.trim() && Number.isFinite(v)
+        ? Math.min(Number(input.max), Math.max(Number(input.min), v))
+        : DEFAULT_CFG[key];
+    }
+  }
+
+  function refresh() {
+    const n = state.cfg.charsPerLine;
+    $('editorTitle').textContent = `2. 段落エディタ（左枠「Q・A・要望」は${n}字カウント外）`;
+    $('outputDesc').textContent = `左列2字幅（Q/A/要望）・右列${n}字幅（本文）の表形式Word（.docx）で保存できます。`;
+    state.layouts = state.paras.map((p) => layoutPara(p, n));
+    state.hits = findHits();
+    renderHeading();
+    renderMeter();
+    renderGrid();
+    renderParaFoot();
+    renderProof();
+    $('outputPreview').value = buildOutputText();
+  }
+
+  function writeCfg() {
+    for (const [key, input] of Object.entries(cfgInputs)) input.value = state.cfg[key];
+  }
+
+  for (const input of Object.values(cfgInputs)) {
+    input.addEventListener('input', () => { readCfg(); refresh(); });
+    input.addEventListener('change', writeCfg);   // 範囲外の値は入力後に補正する
+  }
+  $('btnResetCfg').addEventListener('click', () => {
+    state.cfg = { ...DEFAULT_CFG };
+    writeCfg();
+    refresh();
+    toast('標準値に戻しました');
+  });
+  $('inputMember').addEventListener('input', refresh);
+  $('inputHeading').addEventListener('input', refresh);
+
+  $('btnToggleImport').addEventListener('click', () => $('importBox').classList.toggle('open'));
+  $('btnCloseImport').addEventListener('click', () => $('importBox').classList.remove('open'));
+  $('btnRunImport').addEventListener('click', runImport);
+  $('btnPreFormat').addEventListener('click', () => {
+    $('inputHeading').value = preFormat($('inputHeading').value);
+    for (const p of state.paras) p.text = preFormat(p.text);
+    renderParas();
+    toast('全体を整形しました');
+  });
+  $('btnLoadSample').addEventListener('click', () => {
+    if ((hasContent() || $('inputHeading').value.trim()) && !confirm('入力中の内容を消して、サンプルを読み込みますか？')) return;
+    $('inputMember').value = SAMPLE.member;
+    $('inputHeading').value = SAMPLE.heading;
+    state.paras = SAMPLE.paras.map((p) => newPara(p.label, p.text));
+    state.ignored.clear();
+    renderParas();
+  });
+  $('btnAddQ').addEventListener('click', () => addPara('Q'));
+  $('btnAddA').addEventListener('click', () => addPara('A'));
+  $('btnAddReq').addEventListener('click', () => addPara('要望'));
+  $('btnAddNone').addEventListener('click', () => addPara(''));
+
+  document.querySelectorAll('.tab-btn').forEach((btn) => btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b === btn));
+    document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('active', p.id === `panel-${btn.dataset.tab}`));
+  }));
+
+  $('btnResetIgnored').addEventListener('click', () => { state.ignored.clear(); refresh(); });
+  $('btnFixAll').addEventListener('click', fixAll);
+  $('btnCopyText').addEventListener('click', copyText);
+  $('btnDownloadWord').addEventListener('click', downloadWord);
+
+  readCfg();   // 再読み込み時にブラウザーが入力値を復元することがある
+  renderParas();
+})();
+</script>
+</body>
+</html>
