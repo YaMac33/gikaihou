@@ -659,6 +659,13 @@
     .guide th { background: var(--bg-subtle); color: var(--text-muted); }
     .guide ul { margin: 10px 0 0; padding-left: 1.4em; font-size: 12px; }
 
+    .word-manager { border: 1px solid var(--border); border-radius: 8px; margin-bottom: 12px; overflow: hidden; }
+    .word-manager table { margin-top: 10px; }
+    .word-manager td { overflow-wrap: anywhere; }
+    .word-manager td:last-child { white-space: nowrap; }
+    .word-manager td .btn-row { flex-wrap: nowrap; }
+    .scroll-x { overflow-x: auto; }
+
     /* トースト通知 */
     .toast-wrap {
       position: fixed;
@@ -760,7 +767,7 @@
           <button type="button" class="btn btn-soft btn-sm" id="btnToggleImport">一括インポート</button>
           <button type="button" class="btn btn-secondary btn-sm" id="btnPreFormat" title="数字・英字・カッコの全角半角をそろえ、余分な空白と貼り付け由来の改行を取り除きます（⏎ は残ります）">全体事前整形</button>
           <button type="button" class="btn btn-secondary btn-sm" id="btnLoadSample">サンプル</button>
-          <button type="button" class="btn btn-danger-ghost btn-sm" id="btnClearAll" title="議員名・個人見出し・すべての段落を消します（基本設定とWordの設定は残ります）">入力を一括削除</button>
+          <button type="button" class="btn btn-danger-ghost btn-sm" id="btnClearAll" title="議員名・個人見出し・すべての段落を消します（基本設定・Wordの設定・追加した用語は残ります）">入力を一括削除</button>
         </div>
       </div>
       <div class="card-body">
@@ -860,6 +867,43 @@
             <button type="button" class="btn btn-primary btn-sm" id="btnFixAll">自動置換を一括訂正</button>
           </div>
         </div>
+        <details class="guide word-manager">
+          <summary>用語の追加・管理（追加した用語 <span id="wordCount">0</span>件）</summary>
+          <div class="card-body">
+            <form id="wordForm">
+              <div class="word-grid">
+                <div>
+                  <label class="field-label" for="wordFrom">直したい書き方</label>
+                  <input type="text" id="wordFrom" placeholder="例：子供" autocomplete="off">
+                </div>
+                <div>
+                  <label class="field-label" for="wordTo">正しい書き方</label>
+                  <input type="text" id="wordTo" placeholder="例：子ども" autocomplete="off">
+                </div>
+                <div>
+                  <label class="field-label" for="wordDesc">説明（任意）</label>
+                  <input type="text" id="wordDesc" placeholder="例：用字用例辞典 ○ページ" autocomplete="off">
+                </div>
+              </div>
+              <div class="btn-row" style="justify-content:space-between;">
+                <label style="font-size:12px;"><input type="checkbox" id="wordAuto"> 「自動置換を一括訂正」の対象にする</label>
+                <button type="submit" class="btn btn-primary btn-sm">追加する</button>
+              </div>
+            </form>
+            <div class="scroll-x">
+              <table id="wordTable" hidden>
+                <thead><tr><th>直したい書き方</th><th>正しい書き方</th><th>種類</th><th>説明</th><th>操作</th></tr></thead>
+                <tbody id="wordRows"></tbody>
+              </table>
+            </div>
+            <div class="btn-row" style="margin-top:10px;">
+              <button type="button" class="btn btn-secondary btn-sm" id="btnExportWords">ファイルに保存</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btnImportWords">ファイルから読み込む</button>
+              <input type="file" id="wordFile" accept=".csv,text/csv" hidden aria-label="用語のファイル">
+            </div>
+            <p class="proof-desc">追加した用語は、このパソコンのブラウザーに残ります。別のパソコンで使うときや控えには「ファイルに保存」を使ってください。</p>
+          </div>
+        </details>
         <div id="proofList" class="proof-list"></div>
       </div>
 
@@ -944,22 +988,13 @@
   // 段落の最後の行が1字だけのとき、前の行に収めるための長体の下限（%）
   const MIN_SQUEEZE = 90;
 
-  // 用語の追加欄：独自のチェック項目は、ここに1行ずつ書き足してください。
-  //   from … 直したい書き方　to … 正しい書き方
-  //   auto: true を付けると「自動置換を一括訂正」の対象になります（省略すると1件ずつ確認）
-  //   desc … 説明（省略可）
-  const CUSTOM_WORDS = [
-    // { from: '子供', to: '子ども' },
-    // { from: 'ホームページ', to: 'ウェブサイト', auto: true, desc: '広報の表記統一' },
-  ];
-
   // 根拠の略号。src のないルールは、公的な資料で確認できていないもの
   const SOURCES = {
     K: '公用文作成の考え方', N: '公用文における漢字使用等について', O: '送り仮名の付け方',
     G: '現代仮名遣い', P: '印刷所の組み方の仕様', X: '独自に追加した用語'
   };
 
-  // 用字用例ルール
+  // 用字用例ルール（独自の用語は、画面の「用語の追加・管理」から足せます）
   //   auto: true  … 「自動置換を一括訂正」の対象（文脈にほぼ左右されないもの）
   //   auto: false … 前後の文脈で正誤が変わるため、1件ずつ確認するもの
   const BUILTIN_RULES = [
@@ -1036,17 +1071,6 @@
     { re: /(?<=見|食べ|来|出|受け|決め|考え)れ(?=る|な[いかく]|ま[すせ])/g, to: 'られ', auto: false, desc: '「ら抜き言葉」の可能性があります。' },
     { re: /。{2,}/g, to: '。', auto: true, desc: '句点が重なっています。' },
     { re: /、{2,}/g, to: '、', auto: true, desc: '読点が重なっています。' }
-  ];
-
-  // 追加した用語を先に調べるので、標準のルールより優先される
-  const PROOF_RULES = [
-    ...CUSTOM_WORDS.filter((w) => w.from).map((w) => ({
-      re: new RegExp(w.from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'),
-      to: w.to || '', auto: w.auto === true, desc: w.desc || '', src: 'X',
-      // 「組」→「取組」のように正しい書き方が元の語を含むとき、直した後の語を再び指摘しない
-      fixedOffset: (w.to || '').indexOf(w.from)
-    })),
-    ...BUILTIN_RULES
   ];
 
   // サンプル原稿
@@ -1224,6 +1248,7 @@
     cfg: { ...DEFAULT_CFG },
     paras: [newPara('Q'), newPara('A')],
     ignored: new Set(),
+    words: [],       // 画面から追加した用語 { from, to, auto, desc }
     layouts: [],
     looseTotal: 0,   // 禁則がない場合の合計行数
     hits: []
@@ -1398,22 +1423,37 @@
     ];
   }
 
+  // 英数字と記号は、全角と半角のどちらで書かれていても一致させる
+  const wordPattern = (from) => Array.from(from, (ch) => Array.from(new Set([toHalf(ch), toFull(ch)]),
+    (c) => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')).map((alt) => `(?:${alt})`).join('');
+
+  // 追加した用語を先に（長い語から）調べるので、標準のルールより優先される
+  function proofRules() {
+    const words = [...state.words].sort((a, b) => b.from.length - a.from.length).map((w) => ({
+      re: new RegExp(wordPattern(w.from), 'g'), to: w.to, auto: w.auto, desc: w.desc, src: 'X',
+      // 「組」→「取組」のように正しい書き方が元の語を含むとき、直した後の語を再び指摘しない
+      fixedOffset: toHalf(w.to).indexOf(toHalf(w.from))
+    }));
+    return [...words, ...BUILTIN_RULES];
+  }
+
   function findHits() {
+    const rules = proofRules();
     const hits = [];
     for (const target of proofTargets()) {
       const text = target.get();
       const found = [];
-      PROOF_RULES.forEach((rule, r) => {
+      rules.forEach((rule) => {
         for (const m of text.matchAll(rule.re)) {
           const start = m.index;
           const end = start + m[0].length;
-          if (rule.fixedOffset >= 0 && text.startsWith(rule.to, start - rule.fixedOffset)) continue;
+          if (rule.fixedOffset >= 0 && toHalf(text).startsWith(toHalf(rule.to), start - rule.fixedOffset)) continue;
           if (found.some((h) => start < h.end && end > h.start)) continue;
           const before = text.slice(Math.max(0, start - 8), start);
           const after = text.slice(end, end + 8);
           found.push({
             target, rule, start, end, from: m[0], before, after,
-            key: [target.key, r, before, m[0], after].join('|')
+            key: [target.key, rule.re.source, before, m[0], after].join('|')
           });
         }
       });
@@ -1464,6 +1504,131 @@
     setPill($('hdrProofBadge'), !hasContent() && !$('inputHeading').value ? '' : active.length ? 'is-warn' : 'is-ok');
     $('btnResetIgnored').disabled = !ignored.length;
     $('btnFixAll').disabled = !active.some((h) => h.rule.auto);
+  }
+
+  /* ---------- 用語の追加・管理 ---------- */
+
+  const WORDS_KEY = 'gikaihou-words';
+  const CSV_HEADER = ['直したい書き方', '正しい書き方', '一括訂正', '説明'];
+
+  // 保存データやファイルの内容を、使える用語だけに整える
+  function cleanWord(w) {
+    const text = (v) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+    const word = { from: text(w.from), to: text(w.to), auto: w.auto === true, desc: text(w.desc) };
+    return word.from && word.to && toHalf(word.from) !== toHalf(word.to) ? word : null;
+  }
+
+  function loadWords() {
+    try {
+      const data = JSON.parse(localStorage.getItem(WORDS_KEY) || '[]');
+      state.words = Array.isArray(data) ? data.map((w) => cleanWord(w || {})).filter(Boolean) : [];
+    } catch (e) {
+      state.words = [];
+    }
+  }
+
+  // ブラウザーに保存する。保存できない設定のときは false
+  function saveWords() {
+    try {
+      localStorage.setItem(WORDS_KEY, JSON.stringify(state.words));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  // 同じ「直したい書き方」があれば上書きし、なければ追加する
+  function putWord(word) {
+    const i = state.words.findIndex((w) => toHalf(w.from) === toHalf(word.from));
+    if (i < 0) state.words.push(word);
+    else state.words[i] = word;
+    return i < 0;
+  }
+
+  function commitWords(message) {
+    const saved = saveWords();
+    renderWords();
+    refresh();
+    toast(saved ? message : 'このブラウザーには保存できません。閉じる前に「ファイルに保存」をしてください', !saved);
+  }
+
+  function renderWords() {
+    $('wordCount').textContent = state.words.length;
+    $('btnExportWords').disabled = !state.words.length;
+    $('wordTable').hidden = !state.words.length;
+    $('wordRows').replaceChildren(...state.words.map((w) => el('tr', null,
+      el('td', null, w.from), el('td', null, w.to), el('td', null, w.auto ? '自動置換' : '要確認'), el('td', null, w.desc),
+      el('td', null, el('div', { class: 'btn-row' },
+        el('button', { type: 'button', class: 'btn btn-secondary btn-sm', 'aria-label': `「${w.from}」を変更`, onclick: () => {
+          $('wordFrom').value = w.from;
+          $('wordTo').value = w.to;
+          $('wordDesc').value = w.desc;
+          $('wordAuto').checked = w.auto;
+          $('wordTo').focus();
+        } }, '変更'),
+        el('button', { type: 'button', class: 'btn btn-danger-ghost btn-sm', 'aria-label': `「${w.from}」を削除`, onclick: () => {
+          if (!confirm(`用語「${w.from}」→「${w.to}」を削除しますか？`)) return;
+          state.words = state.words.filter((x) => x !== w);
+          commitWords('用語を削除しました');
+        } }, '削除'))))));
+  }
+
+  function submitWord() {
+    const raw = { from: $('wordFrom').value, to: $('wordTo').value, auto: $('wordAuto').checked, desc: $('wordDesc').value };
+    const word = cleanWord(raw);
+    if (!word) {
+      toast(raw.from.trim() && raw.to.trim() ? '全角と半角だけの違いは登録できません（自動でそろいます）' : '直したい書き方と正しい書き方を入力してください', true);
+      return;
+    }
+    const added = putWord(word);
+    $('wordForm').reset();
+    $('wordFrom').focus();
+    commitWords(added ? '用語を追加しました' : '用語を上書きしました');
+  }
+
+  function saveBlob(blob, name) {
+    const url = URL.createObjectURL(blob);
+    const a = el('a', { href: url, download: name });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  }
+
+  function exportWords() {
+    const rows = [CSV_HEADER, ...state.words.map((w) => [w.from, w.to, w.auto ? '○' : '', w.desc])];
+    const csv = rows.map((row) => row.map((v) => `"${v.replace(/"/g, '""')}"`).join(',')).join('\r\n');
+    // 先頭の BOM は、Excelで開いたときの文字化けを防ぐ
+    saveBlob(new Blob(['\uFEFF' + csv + '\r\n'], { type: 'text/csv' }), '用語一覧.csv');
+    toast('用語をファイルに保存しました');
+  }
+
+  function parseCsv(text) {
+    const rows = [[]];
+    const re = /(?:"((?:[^"]|"")*)"|([^",\r\n]*))(,|\r?\n|\r|$)/g;
+    for (let m; (m = re.exec(text)) && re.lastIndex <= text.length;) {
+      lastOf(rows).push(m[1] !== undefined ? m[1].replace(/""/g, '"') : m[2]);
+      if (!m[3]) break;
+      if (m[3] !== ',') rows.push([]);
+    }
+    return rows;
+  }
+
+  async function importWords(file) {
+    const buf = await file.arrayBuffer();
+    let text;
+    try {
+      text = new TextDecoder('utf-8', { fatal: true }).decode(buf);
+    } catch (e) {
+      text = new TextDecoder('shift_jis').decode(buf);   // Excelの「CSV（コンマ区切り）」で保存した場合
+    }
+    const rows = parseCsv(text).filter((row) => row.some((v) => v.trim()) && row[0].trim() !== CSV_HEADER[0]);
+    const words = rows.map(([from, to, auto, desc]) => cleanWord({ from, to, auto: /^(?:○|〇|◯|する|1|true)$/i.test((auto || '').trim()), desc }));
+    const valid = words.filter(Boolean);
+    if (!valid.length) { toast('読み込める用語がありません。1列目に直したい書き方、2列目に正しい書き方を入れてください', true); return; }
+    const added = valid.filter(putWord).length;
+    const skipped = words.length - valid.length;
+    commitWords(`用語を読み込みました（追加${added}件、上書き${valid.length - added}件${skipped ? `、読み飛ばし${skipped}件` : ''}）`);
   }
 
   /* =====================================================================
@@ -1733,12 +1898,7 @@
     try {
       const blob = await window.docx.Packer.toBlob(buildWordDocument());
       const name = $('inputMember').value.trim().replace(/[\\/:*?"<>|\s\uFE0E\uFE0F]/g, '');
-      const url = URL.createObjectURL(blob);
-      const a = el('a', { href: url, download: `議会報原稿${name ? '_' + name : ''}.docx` });
-      document.body.append(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      saveBlob(blob, `議会報原稿${name ? '_' + name : ''}.docx`);
       toast('Wordファイルを保存しました');
     } catch (e) {
       console.error(e);
@@ -1835,12 +1995,32 @@
     document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('active', p.id === `panel-${btn.dataset.tab}`));
   }));
 
+  $('wordForm').addEventListener('submit', (e) => { e.preventDefault(); submitWord(); });
+  $('btnExportWords').addEventListener('click', exportWords);
+  $('btnImportWords').addEventListener('click', () => $('wordFile').click());
+  $('wordFile').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';                // 同じファイルを続けて選べるようにする
+    if (!file) return;
+    try {
+      await importWords(file);
+    } catch (err) {
+      console.error(err);
+      toast('ファイルを読み込めませんでした', true);
+    }
+  });
+  // 別のタブで用語を変えたときに、こちらの画面にも反映する
+  window.addEventListener('storage', (e) => {
+    if (e.key === WORDS_KEY || e.key === null) { loadWords(); renderWords(); refresh(); }
+  });
   $('btnResetIgnored').addEventListener('click', () => { state.ignored.clear(); refresh(); });
   $('btnFixAll').addEventListener('click', fixAll);
   $('btnCopyText').addEventListener('click', copyText);
   $('btnDownloadWord').addEventListener('click', downloadWord);
 
   readCfg();   // 再読み込み時にブラウザーが入力値を復元することがある
+  loadWords();
+  renderWords();
   renderParas();
 })();
 </script>
