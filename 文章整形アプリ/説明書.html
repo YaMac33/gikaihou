@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>説明書｜議会報 原稿チェック・自動組版シミュレーター</title>
+<style>
+  :root { --navy: #1e3a5f; --border: #cbd5e1; --subtle: #f8fafc; --muted: #64748b; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: #f1f5f9; color: #1e293b; font-size: 15px; line-height: 1.8;
+    font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", "Meiryo", system-ui, sans-serif;
+  }
+  header { background: var(--navy); color: #fff; padding: 20px; }
+  header > div, main { max-width: 860px; margin: 0 auto; }
+  header h1 { margin: 0; font-size: 21px; }
+  header a { color: #fff; }
+  main { background: #fff; padding: 12px 32px 40px; }
+  h2 { margin: 44px 0 12px; padding-bottom: 6px; border-bottom: 2px solid var(--navy); color: var(--navy); font-size: 19px; }
+  h3 { margin: 26px 0 6px; color: var(--navy); font-size: 16px; }
+  table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 14px; }
+  th, td { border: 1px solid var(--border); padding: 6px 10px; text-align: left; vertical-align: top; }
+  thead th { background: #e6eef7; }
+  tr.group th { background: var(--subtle); color: var(--navy); }
+  .scroll { overflow-x: auto; }
+  .none { color: #b45309; font-weight: 700; }
+  .note { background: #fffbeb; border: 1px solid #fcd34d; border-radius: 8px; padding: 10px 14px; margin: 14px 0; }
+  code, pre { font-family: ui-monospace, Consolas, monospace; font-size: 13px; background: var(--subtle); }
+  code { padding: 1px 5px; border: 1px solid var(--border); border-radius: 4px; }
+  pre { border: 1px solid var(--border); border-radius: 8px; padding: 12px; overflow-x: auto; line-height: 1.6; }
+  nav ol { columns: 2; margin: 14px 0 0; padding-left: 1.5em; }
+  li { margin: 3px 0; }
+  a { color: #1d4ed8; }
+  @media (max-width: 600px) { main { padding: 8px 16px 32px; } nav ol { columns: 1; } }
+  @media print { body, main { background: #fff; } main { padding: 0; } header { background: none; color: #000; padding: 0; } header a { display: none; } tr { break-inside: avoid; } h2, h3 { break-after: avoid; } }
+</style>
+</head>
+<body>
+<header><div>
+  <h1>議会報 原稿チェック・自動組版シミュレーター　説明書</h1>
+  <a href="index.html">アプリを開く</a>
+</div></header>
+<main>
+
+<p>議員から届いた一般質問の原稿について、紙面に収まるか（1行21字・18行以内）と用字を確かめ、Wordファイルにまとめるためのアプリです。</p>
+
+<nav><ol>
+  <li><a href="#start">はじめに</a></li>
+  <li><a href="#flow">基本の流れ</a></li>
+  <li><a href="#edit">原稿の入力と編集</a></li>
+  <li><a href="#preview">紙面プレビューの見方</a></li>
+  <li><a href="#count">文字の数え方と改行</a></li>
+  <li><a href="#proof">用字用例チェックと根拠</a></li>
+  <li><a href="#add">用語を自分で追加する</a></li>
+  <li><a href="#output">コピーとWord出力</a></li>
+  <li><a href="#default">標準値を変える</a></li>
+  <li><a href="#trouble">困ったとき</a></li>
+</ol></nav>
+
+<h2 id="start">1. はじめに</h2>
+<p>次の構成のまま、パソコンに置いてください。<code>index.html</code> をダブルクリックすると開きます。インターネットにつながっていなくても使えます。ブラウザーは、新しい版の Microsoft Edge か Google Chrome をお使いください。</p>
+<pre>文章整形アプリ/
+├── index.html　　　アプリ本体
+├── 説明書.html　　　この説明書
+└── js/
+     └── docx.umd.js　Word出力に使う部品（編集しません）</pre>
+<div class="note"><strong>入力した内容は自動保存されません。</strong>画面を閉じたり再読み込みしたりすると消えます。作業を終える前に、Wordの保存かテキストのコピーをしてください。</div>
+
+<h2 id="flow">2. 基本の流れ</h2>
+<ol>
+  <li>「1. 号ごとの基本設定」で、見出しの上限・1行の文字数・最大行数を確かめます。</li>
+  <li>議員名と個人見出しを入力します。</li>
+  <li>「一括インポート」に原稿を貼り付け、「分割して取り込む」を押します。</li>
+  <li>「紙面プレビュー」で、18行以内に収まっているかを見ます。</li>
+  <li>「標準用字用例チェック」で、指摘を1件ずつ確かめて直します。</li>
+  <li>「コピー・Word出力」で、Wordファイルを保存します。</li>
+  <li>次の議員に移るときは「入力を一括削除」を押します。</li>
+</ol>
+
+<h2 id="edit">3. 原稿の入力と編集</h2>
+<h3>一括インポート</h3>
+<p>行の頭にあるラベルを読み取って、段落に分けます。ラベルのない行は、前の段落の続きとして扱います。すでに入力した段落は消えず、その後ろに追加されます。</p>
+<table>
+  <thead><tr><th>段落</th><th>読み取れる書き方の例</th></tr></thead>
+  <tbody>
+    <tr><td>Q（質問）</td><td><code>Q 〜</code>　<code>Q1．〜</code>　<code>問 〜</code>　<code>質問：〜</code>　<code>【質問】〜</code></td></tr>
+    <tr><td>A（答弁）</td><td><code>A 〜</code>　<code>A：〜</code>　<code>答 〜</code>　<code>答弁 〜</code>　<code>【答弁】〜</code></td></tr>
+    <tr><td>要望</td><td><code>要望 〜</code>　<code>要望：〜</code>　<code>【要望】〜</code></td></tr>
+  </tbody>
+</table>
+<h3>段落ごとの操作</h3>
+<ul>
+  <li><strong>手動改行を挿入</strong>：カーソルの位置に <code>⏎</code> が入り、そこで改行します。Enterキーでも同じです。やめるときは <code>⏎</code> を消します。</li>
+  <li><strong>↑ ↓</strong>：段落の順番を入れ替えます。　<strong>削除</strong>：その段落だけを消します。</li>
+  <li><strong>長体</strong>：通常は「自動」のままにします。最後の行が1字だけのときに限り、文字の幅を細くして前の行に収めます。</li>
+</ul>
+<h3>全体事前整形</h3>
+<p>数字・英字・カッコの全角と半角をそろえ、余分なスペースと、貼り付けたときに入った改行を取り除きます。<code>⏎</code> は残ります。</p>
+<h3>入力を一括削除</h3>
+<p>議員名・個人見出し・すべての段落・貼り付け欄を、まとめて消します。確認の画面で「OK」を押すと実行され、<strong>元には戻せません</strong>。基本設定とWordのレイアウト設定は、そのまま残ります。</p>
+
+<h2 id="preview">4. 紙面プレビューの見方</h2>
+<table>
+  <thead><tr><th>表示</th><th>意味</th></tr></thead>
+  <tbody>
+    <tr><td>オレンジの文字</td><td>0.5字と数える文字</td></tr>
+    <tr><td>青い文字</td><td>1字と数える、1桁の数字と英字</td></tr>
+    <tr><td>灰色の地の行</td><td>Q（質問）の段落</td></tr>
+    <tr><td>赤い地の行</td><td>最大行数を超えた行</td></tr>
+    <tr><td>端数均等</td><td>文字の間を少し広げて、右端をそろえる行</td></tr>
+    <tr><td>ぶら下げ</td><td>句読点を行の外側にはみ出させた行</td></tr>
+    <tr><td>長体95% など</td><td>文字の幅を細くして、最後の1字を前の行に収めた行</td></tr>
+    <tr><td>手動改行</td><td><code>⏎</code> で改行した行</td></tr>
+  </tbody>
+</table>
+<p>18行を超えると、赤い案内が出ます。「改行の決まりで短くなった行が原因です」と出たときは、印刷所で改行位置を調整してもらえる可能性があります。ただし最終手段なので、まず文章を短くしてください。</p>
+
+<h2 id="count">5. 文字の数え方と改行</h2>
+<p>印刷所の仕様に合わせています。</p>
+<table>
+  <thead><tr><th>文字</th><th>数え方</th><th>例</th></tr></thead>
+  <tbody>
+    <tr><td>漢字・ひらがな・カタカナ、句読点、「？」「！」</td><td>1字</td><td>市議会＝3字、です。＝3字</td></tr>
+    <tr><td>英字（半角で書いても）</td><td>1字</td><td>Ａ案・Ｂ案＝5字</td></tr>
+    <tr><td>1桁の数字</td><td>1字</td><td>第３期＝3字</td></tr>
+    <tr><td>2桁以上の数字</td><td>1桁0.5字</td><td>100万円＝3.5字</td></tr>
+    <tr><td>数字の小数点・カンマ、数字に続く「%」</td><td>0.5字</td><td>1,000人＝3.5字、50%＝1.5字</td></tr>
+    <tr><td>カッコ ( )「 」『 』など</td><td>片側0.5字</td><td>(仮称)＝3字</td></tr>
+  </tbody>
+</table>
+<ul>
+  <li>句読点が行からあふれるときは、行の外側にはみ出させます。</li>
+  <li>閉じカッコは行の頭に置かず、直前の文字と一緒に次の行へ送ります。始めカッコは行の終わりに置きません。</li>
+  <li>「1,000」や「千万」のような数字のまとまりは、途中で改行しません。</li>
+  <li>段落の最後の行が1字だけのときは、文字の幅を90%まで細くして前の行に収めます。</li>
+</ul>
+<div class="note"><strong>印刷所に確認が必要な点</strong>
+  <ul>
+    <li>「6千万」の「6」と「千万」の間では改行することにしています。仕様の説明文と組み見本が食い違っているため、見本に合わせました。</li>
+    <li>長体の割合は、行末の句読点を0.5字とみなして計算しています。1字とみなす場合と割合は変わりますが、行数は変わりません。</li>
+  </ul>
+</div>
+
+<h2 id="proof">6. 用字用例チェックと根拠</h2>
+<h3>使い方</h3>
+<ul>
+  <li><strong>自動置換</strong>（黄色）：前後の文章にほぼ左右されないものです。「自動置換を一括訂正」で、まとめて直せます。</li>
+  <li><strong>要確認</strong>（白）：意味によって漢字が正しい場合があるものです。1件ずつ「置換して訂正」か「今回は無視」を選びます。</li>
+  <li>「無視を解除」を押すと、無視した指摘が元に戻ります。</li>
+</ul>
+<h3>根拠</h3>
+<div class="note"><strong>『標準用字用例辞典』の内容は使っていません。</strong>同書は日本速記協会が発行する市販の辞典です（確認できた最新は2019年12月発行の新訂版）。中身を確かめられないため、照合していません。議会の会議録などで同書を基準にしている場合は、お手元の版で下の一覧を確認してください。</div>
+<p>標準の60項目は、このアプリを作るときに選んだものです。公開されている国の資料と照らし合わせ、同じ書き方を確認できた項目に、次の略称を付けました。</p>
+<div class="scroll"><table>
+  <thead><tr><th>略称</th><th>資料</th></tr></thead>
+  <tbody>
+    <tr><td>考え方</td><td><a href="https://www.bunka.go.jp/seisaku/bunkashingikai/kokugo/hokoku/pdf/93731901_01.pdf" target="_blank" rel="noopener">公用文作成の考え方</a>（文化審議会の建議、令和4年）の「解説」。「漢字の使い方」「送り仮名の付け方」「数字の使い方」の部分</td></tr>
+    <tr><td>訓令</td><td>公用文における漢字使用等について（平成22年内閣訓令第1号）。<a href="https://www.police.pref.kanagawa.jp/assets/entry/a00021.txt" target="_blank" rel="noopener">県警察が公開している通知の別添</a>で確認</td></tr>
+    <tr><td>送り仮名</td><td>送り仮名の付け方（昭和48年内閣告示第2号）。<a href="https://www.bunka.go.jp/kokugo_nihongo/sisaku/joho/joho/kijun/naikaku/okurikana/honbun01.html" target="_blank" rel="noopener">通則1</a>・<a href="https://www.bunka.go.jp/kokugo_nihongo/sisaku/joho/joho/kijun/naikaku/okurikana/honbun02.html" target="_blank" rel="noopener">通則2</a></td></tr>
+    <tr><td>仮名遣い</td><td><a href="https://www.bunka.go.jp/kokugo_nihongo/sisaku/joho/joho/kijun/naikaku/gendaikana/honbun_dai2.html" target="_blank" rel="noopener">現代仮名遣い</a>（昭和61年内閣告示第1号）</td></tr>
+    <tr><td>印刷所の仕様</td><td>本文の文字組みと文字数の数え方（原稿作成時のお願い）</td></tr>
+    <tr><td><span class="none">未確認</span></td><td>上の資料では確認できなかったもの。一般的な書き方として入れています。明らかな誤字や、記号の重なりも含みます</td></tr>
+  </tbody>
+</table></div>
+<p>（資料のリンクを開くには、インターネット接続が必要です）</p>
+<p>「行なう」「表わす」「終る」「変る」「づつ」などは、上の資料でも許容されている書き方です。誤りではなく、表記をそろえるための指摘です。</p>
+<h3 id="list">全項目の一覧</h3>
+<p>よく似た形も拾います。たとえば「出来る」の項目は「出来ない」「出来た」も指摘し、「出来事」は指摘しません。</p>
+<div class="scroll"><table>
+  <thead><tr><th>指摘する書き方 → 直した書き方</th><th>種類</th><th>根拠</th></tr></thead>
+  <tbody>
+    <tr class="group"><th colspan="3">補助的な言い方</th></tr>
+    <tr><td>出来る → できる</td><td>自動</td><td>考え方</td></tr>
+    <tr><td>～して下さい → ～してください</td><td>自動</td><td>訓令</td></tr>
+    <tr><td>～して頂く → ～していただく</td><td>自動</td><td>考え方・訓令</td></tr>
+    <tr><td>～して欲しい → ～してほしい</td><td>自動</td><td>考え方</td></tr>
+    <tr><td>検討致します → 検討いたします</td><td>要確認</td><td><span class="none">未確認</span></td></tr>
+    <tr><td>進めて行く → 進めていく</td><td>要確認</td><td>考え方・訓令</td></tr>
+    <tr><td>試して見る → 試してみる</td><td>要確認</td><td>考え方・訓令</td></tr>
+    <tr><td>通知して置く → 通知しておく</td><td>要確認</td><td>訓令</td></tr>
+    <tr><td>～して良い → ～してよい</td><td>要確認</td><td>考え方・訓令</td></tr>
+    <tr><td>欠点が無い → 欠点がない</td><td>要確認</td><td>考え方・訓令</td></tr>
+    <tr class="group"><th colspan="3">こと・とき・ため・たち</th></tr>
+    <tr><td>検討する事を → 検討することを</td><td>要確認</td><td>考え方・訓令</td></tr>
+    <tr><td>必要な時は → 必要なときは</td><td>要確認</td><td>考え方・訓令</td></tr>
+    <tr><td>市民の為に → 市民のために</td><td>自動</td><td>考え方</td></tr>
+    <tr><td>市民達 → 市民たち</td><td>要確認</td><td>考え方</td></tr>
+    <tr class="group"><th colspan="3">助詞・言い回し</th></tr>
+    <tr><td>市に於いて → 市において</td><td>自動</td><td><span class="none">未確認</span></td></tr>
+    <tr><td>条例に依り → 条例により</td><td>自動</td><td>考え方</td></tr>
+    <tr><td>3年に渡り → 3年にわたり</td><td>要確認</td><td><span class="none">未確認</span></td></tr>
+    <tr><td>にも関わらず → にもかかわらず</td><td>自動</td><td><span class="none">未確認</span></td></tr>
+    <tr><td>支援と言う → 支援という</td><td>要確認</td><td><span class="none">未確認</span></td></tr>
+    <tr><td>今日迄 → 今日まで</td><td>自動</td><td><span class="none">未確認</span></td></tr>
+    <tr><td>3年毎に → 3年ごとに</td><td>要確認</td><td><span class="none">未確認</span></td></tr>
+    <tr><td>一人づつ → 一人ずつ</td><td>自動</td><td>仮名遣い</td></tr>
+    <tr><td>使い易い → 使いやすい</td><td>自動</td><td><span class="none">未確認</span></td></tr>
+    <tr class="group"><th colspan="3">接続詞・副詞など</th></tr>
+    <tr><td>又、 → また、</td><td>自動</td><td>考え方・訓令</td></tr>
+    <tr><td>従って、 → したがって、</td><td>自動</td><td>考え方・訓令</td></tr>
+    <tr><td>但し → ただし</td><td>自動</td><td>考え方・訓令</td></tr>
+    <tr><td>尚、 → なお、</td><td>自動</td><td><span class="none">未確認</span></td></tr>
+    <tr><td>且つ → かつ</td><td>自動</td><td>考え方・訓令</td></tr>
+    <tr><td>因みに → ちなみに</td><td>自動</td><td><span class="none">未確認</span></td></tr>
+    <tr><td>此の → この</td><td>自動</td><td>考え方</td></tr>
+    <tr><td>其の → その</td><td>自動</td><td>考え方</td></tr>
+    <tr><td>何故 → なぜ</td><td>自動</td><td><span class="none">未確認</span></td></tr>
+    <tr><td>予め → あらかじめ</td><td>自動</td><td>考え方</td></tr>
+    <tr><td>殆ど → ほとんど</td><td>自動</td><td><span class="none">未確認</span></td></tr>
+    <tr><td>沢山 → たくさん</td><td>要確認</td><td>考え方</td></tr>
+    <tr><td>色々 → いろいろ</td><td>自動</td><td>考え方</td></tr>
+    <tr><td>丁度 → ちょうど</td><td>自動</td><td>考え方</td></tr>
+    <tr><td>暫く → しばらく</td><td>自動</td><td><span class="none">未確認</span></td></tr>
+    <tr><td>敢えて → あえて</td><td>自動</td><td>考え方</td></tr>
+    <tr><td>宜しく → よろしく</td><td>自動</td><td>考え方</td></tr>
+    <tr><td>有難う → ありがとう</td><td>自動</td><td>考え方</td></tr>
+    <tr><td>貰う → もらう</td><td>自動</td><td><span class="none">未確認</span></td></tr>
+    <tr><td>概ね → おおむね</td><td>要確認</td><td>考え方</td></tr>
+    <tr><td>是非、 → ぜひ、</td><td>要確認</td><td><span class="none">未確認</span></td></tr>
+    <tr class="group"><th colspan="3">数え方</th></tr>
+    <tr><td>3ヶ月・3ヵ所 → 3か月・3か所</td><td>自動</td><td>考え方</td></tr>
+    <tr class="group"><th colspan="3">送り仮名・表記</th></tr>
+    <tr><td>行なう → 行う</td><td>自動</td><td>送り仮名</td></tr>
+    <tr><td>表わす → 表す</td><td>自動</td><td>送り仮名</td></tr>
+    <tr><td>終る → 終わる</td><td>自動</td><td>送り仮名</td></tr>
+    <tr><td>変る → 変わる</td><td>自動</td><td>送り仮名</td></tr>
+    <tr><td>少い → 少ない</td><td>自動</td><td>送り仮名</td></tr>
+    <tr><td>当り前 → 当たり前</td><td>自動</td><td>送り仮名</td></tr>
+    <tr><td>引続き → 引き続き</td><td>自動</td><td><span class="none">未確認</span></td></tr>
+    <tr><td>取組む → 取り組む</td><td>自動</td><td><span class="none">未確認</span></td></tr>
+    <tr><td>取り組みを → 取組を</td><td>要確認</td><td><span class="none">未確認</span></td></tr>
+    <tr><td>手続き → 手続</td><td>要確認</td><td>考え方・訓令</td></tr>
+    <tr><td>一諸 → 一緒</td><td>自動</td><td><span class="none">未確認</span></td></tr>
+    <tr class="group"><th colspan="3">その他</th></tr>
+    <tr><td>39 億円 → 39億円</td><td>自動</td><td>印刷所の仕様</td></tr>
+    <tr><td>見れる → 見られる</td><td>要確認</td><td><span class="none">未確認</span></td></tr>
+    <tr><td>。。 → 。</td><td>自動</td><td><span class="none">未確認</span></td></tr>
+    <tr><td>、、 → 、</td><td>自動</td><td><span class="none">未確認</span></td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="add">7. 用語を自分で追加する</h2>
+<p><code>index.html</code> に1行書き足すと、あとからいくつでも追加できます。</p>
+<ol>
+  <li><code>index.html</code> をコピーして、控えを残しておきます。</li>
+  <li><code>index.html</code> を右クリックし、「プログラムから開く」で「メモ帳」を選びます。</li>
+  <li><kbd>Ctrl</kbd>＋<kbd>F</kbd> で <code>CUSTOM_WORDS</code> を検索します。最初に見つかる場所が追加欄です。</li>
+  <li><code>[</code> と <code>];</code> の間に、次の形で1行ずつ書きます。</li>
+</ol>
+<pre>const CUSTOM_WORDS = [
+  { from: '子供', to: '子ども' },
+  { from: 'ホームページ', to: 'ウェブサイト', auto: true, desc: '広報の表記統一' },
+];</pre>
+<table>
+  <thead><tr><th>項目</th><th>書くこと</th></tr></thead>
+  <tbody>
+    <tr><td><code>from</code></td><td>直したい書き方（必須）</td></tr>
+    <tr><td><code>to</code></td><td>正しい書き方（必須）</td></tr>
+    <tr><td><code>auto: true</code></td><td>一括訂正の対象にするときだけ書きます。書かなければ「要確認」になります</td></tr>
+    <tr><td><code>desc</code></td><td>画面に出す説明（省略できます）</td></tr>
+  </tbody>
+</table>
+<ol start="5">
+  <li>上書き保存し、ブラウザーでアプリを開き直します。</li>
+</ol>
+<ul>
+  <li><code>'</code>　<code>,</code>　<code>{ }</code> は半角で書きます。行の先頭の <code>//</code> は「この行を使わない」という印なので、見本の行を使うときは消します。</li>
+  <li>追加した用語は、標準の項目より優先されます。</li>
+  <li>標準の項目をやめたいときは、<code>BUILTIN_RULES</code> の中からその行を探し、先頭に <code>//</code> を付けます。</li>
+  <li>保存したあとアプリのボタンが動かなくなったら、記号の書き間違いです。控えに戻してやり直してください。</li>
+</ul>
+
+<h2 id="output">8. コピーとWord出力</h2>
+<h3>テキストをコピー</h3>
+<p>議員名・見出し・本文を、決まった形の文章でコピーします。自動の折り返しは入らず、<code>⏎</code> の位置だけで改行します。</p>
+<h3>Wordのレイアウト設定</h3>
+<p>表は、用紙の余白を除いた横幅いっぱいに広がります。表の幅と文字の大きさは、設定の下に表示されます。</p>
+<table>
+  <thead><tr><th>設定</th><th>選べるもの</th></tr></thead>
+  <tbody>
+    <tr><td>用紙の向き</td><td><strong>A4縦</strong>、A4横</td></tr>
+    <tr><td>左右の余白</td><td>10mm、<strong>15mm</strong>、25mm（上下は15mm）</td></tr>
+    <tr><td>文字の大きさ</td><td><strong>自動</strong>、10.5〜18pt。「自動」は、21字が横幅に入り、1ページに収まる範囲でいちばん大きくします（流すときは12pt）</td></tr>
+    <tr><td>本文の改行</td><td><strong>紙面と同じ位置</strong>、横幅いっぱいに流す</td></tr>
+  </tbody>
+</table>
+<p>太字が標準値です。画面を開き直すと標準値に戻ります。</p>
+<ul>
+  <li><strong>紙面と同じ位置</strong>：プレビューと同じ21字で改行します。行数を確かめたいときに向いています。改行は固定なので、Wordで文章を直したときは改行も手で直します。</li>
+  <li><strong>横幅いっぱいに流す</strong>：1行の字数を決めず、Wordの幅いっぱいに文章を入れます。読みやすく、Wordでも直しやすい形です。1行の字数と行数は、紙面と変わります。</li>
+</ul>
+
+<h2 id="default">9. 標準値を変える</h2>
+<p>毎回同じ設定に変えている場合は、<code>index.html</code> をメモ帳で開き、次の行の値を書き換えると標準値にできます。</p>
+<table>
+  <thead><tr><th>検索する言葉</th><th>変えられるもの</th></tr></thead>
+  <tbody>
+    <tr><td><code>DEFAULT_CFG</code></td><td>見出しの上限、1行の文字数、最大行数</td></tr>
+    <tr><td><code>DEFAULT_WORD</code></td><td>Wordのレイアウト設定</td></tr>
+    <tr><td><code>KEEP_DIGIT_WITH_KANJI</code></td><td><code>true</code> にすると、「6千万」の「6」と「千万」の間で改行しなくなります</td></tr>
+  </tbody>
+</table>
+
+<h2 id="trouble">10. 困ったとき</h2>
+<table>
+  <thead><tr><th>症状</th><th>確かめること</th></tr></thead>
+  <tbody>
+    <tr><td>Wordを保存できない</td><td><code>js</code> フォルダーの中に <code>docx.umd.js</code> があるかを確かめます。コピー＆ペーストで作った場合は、途中で欠けていることがあります</td></tr>
+    <tr><td>Wordの改行がプレビューとずれる</td><td>「本文の改行」が「紙面と同じ位置」になっているか、「ＭＳ 明朝」が入っているパソコンかを確かめます</td></tr>
+    <tr><td>Q・Aに分かれない</td><td>行の頭にラベルがあるか、ラベルのあとにスペースや「：」があるかを確かめます。取り込んだあとに、段落の左上でラベルを変えることもできます</td></tr>
+    <tr><td>正しい書き方なのに指摘される</td><td>「今回は無視」を押します。毎回出て困るときは、<a href="#add">7章</a>の方法で項目を止めます</td></tr>
+  </tbody>
+</table>
+</main>
+</body>
+</html>

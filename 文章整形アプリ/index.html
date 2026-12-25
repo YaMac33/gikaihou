@@ -112,6 +112,8 @@
     .status-pill.is-warn { background: #d97706; border-color: #fcd34d; }
     .status-pill.is-danger { background: #dc2626; border-color: #fca5a5; }
 
+    .header-link { color: #fff; font-size: 12px; font-weight: 600; }
+
     /* レイアウト */
     .main-grid {
       max-width: 1600px;
@@ -621,6 +623,21 @@
     }
     .import-box.open { display: block; }
 
+    /* Wordのレイアウト設定 */
+    .word-settings {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+    }
+    .word-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 10px;
+      margin-bottom: 6px;
+    }
+
     /* 出力プレビュー */
     .output-area {
       font-family: ui-monospace, "Hiragino Kaku Gothic ProN", monospace;
@@ -686,6 +703,7 @@
       <span id="hdrHeadingBadge" class="status-pill">見出し: 0 / 27字</span>
       <span id="hdrLinesBadge" class="status-pill">本文: 0 / 18行</span>
       <span id="hdrProofBadge" class="status-pill">用字指摘: 0件</span>
+      <a class="header-link" href="説明書.html" target="_blank">説明書</a>
     </div>
   </div>
 </header>
@@ -742,6 +760,7 @@
           <button type="button" class="btn btn-soft btn-sm" id="btnToggleImport">一括インポート</button>
           <button type="button" class="btn btn-secondary btn-sm" id="btnPreFormat" title="数字・英字・カッコの全角半角をそろえ、余分な空白と貼り付け由来の改行を取り除きます（⏎ は残ります）">全体事前整形</button>
           <button type="button" class="btn btn-secondary btn-sm" id="btnLoadSample">サンプル</button>
+          <button type="button" class="btn btn-danger-ghost btn-sm" id="btnClearAll" title="議員名・個人見出し・すべての段落を消します（基本設定とWordの設定は残ります）">入力を一括削除</button>
         </div>
       </div>
       <div class="card-body">
@@ -833,8 +852,8 @@
       <div id="panel-proof" class="tab-panel">
         <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; padding-bottom:10px; border-bottom:1px solid var(--border);">
           <div>
-            <strong style="font-size:13px; color:var(--navy);">標準用字用例辞典ベースの校正チェック</strong>
-            <p style="margin:2px 0 0; font-size:11px; color:var(--text-muted);">「置換して訂正」または「今回は無視」を個別に選べます。</p>
+            <strong style="font-size:13px; color:var(--navy);">公用文の表記基準をもとにした校正チェック</strong>
+            <p style="margin:2px 0 0; font-size:11px; color:var(--text-muted);">「置換して訂正」または「今回は無視」を個別に選べます。<a href="説明書.html#proof" target="_blank">根拠と全項目の一覧</a></p>
           </div>
           <div class="btn-row">
             <button type="button" class="btn btn-secondary btn-sm" id="btnResetIgnored">無視を解除</button>
@@ -854,6 +873,27 @@
             <button type="button" class="btn btn-secondary" id="btnCopyText">テキストをコピー</button>
             <button type="button" class="btn btn-word" id="btnDownloadWord">Word (.docx) ダウンロード</button>
           </div>
+        </div>
+        <div class="word-settings">
+          <div class="word-grid">
+            <div>
+              <label class="field-label" for="wordOrient">用紙の向き</label>
+              <select id="wordOrient"><option value="portrait">A4 縦</option><option value="landscape">A4 横</option></select>
+            </div>
+            <div>
+              <label class="field-label" for="wordMargin">左右の余白</label>
+              <select id="wordMargin"><option value="10">狭い（10mm）</option><option value="15">標準（15mm）</option><option value="25">広い（25mm）</option></select>
+            </div>
+            <div>
+              <label class="field-label" for="wordSize">文字の大きさ</label>
+              <select id="wordSize"><option value="auto">自動</option><option value="10.5">10.5pt</option><option value="12">12pt</option><option value="14">14pt</option><option value="16">16pt</option><option value="18">18pt</option></select>
+            </div>
+            <div>
+              <label class="field-label" for="wordWrap">本文の改行</label>
+              <select id="wordWrap"><option value="paper">紙面と同じ位置</option><option value="flow">横幅いっぱいに流す</option></select>
+            </div>
+          </div>
+          <div id="wordSummary" class="proof-desc"></div>
         </div>
         <label class="field-label" for="outputPreview">統一フォーマットテキスト（確認用）</label>
         <textarea id="outputPreview" class="output-area" rows="18" readonly></textarea>
@@ -875,6 +915,11 @@
 
   // 基本設定の標準値
   const DEFAULT_CFG = { headingMax: 27, charsPerLine: 21, maxLines: 18 };
+
+  // Wordのレイアウト設定の標準値（選べる値は、画面の選択肢の value と同じ）
+  //   orient: portrait（縦）/ landscape（横）　margin: 左右の余白mm
+  //   size: auto または文字の大きさpt　wrap: paper（紙面と同じ改行）/ flow（横幅いっぱい）
+  const DEFAULT_WORD = { orient: 'portrait', margin: '15', size: 'auto', wrap: 'paper' };
 
   // 片側を0.5字（1組で1字）として数えるカッコ
   const OPEN_BRACKETS = '([{「『【〔〈《';
@@ -899,83 +944,109 @@
   // 段落の最後の行が1字だけのとき、前の行に収めるための長体の下限（%）
   const MIN_SQUEEZE = 90;
 
+  // 用語の追加欄：独自のチェック項目は、ここに1行ずつ書き足してください。
+  //   from … 直したい書き方　to … 正しい書き方
+  //   auto: true を付けると「自動置換を一括訂正」の対象になります（省略すると1件ずつ確認）
+  //   desc … 説明（省略可）
+  const CUSTOM_WORDS = [
+    // { from: '子供', to: '子ども' },
+    // { from: 'ホームページ', to: 'ウェブサイト', auto: true, desc: '広報の表記統一' },
+  ];
+
+  // 根拠の略号。src のないルールは、公的な資料で確認できていないもの
+  const SOURCES = {
+    K: '公用文作成の考え方', N: '公用文における漢字使用等について', O: '送り仮名の付け方',
+    G: '現代仮名遣い', P: '印刷所の組み方の仕様', X: '独自に追加した用語'
+  };
+
   // 用字用例ルール
   //   auto: true  … 「自動置換を一括訂正」の対象（文脈にほぼ左右されないもの）
   //   auto: false … 前後の文脈で正誤が変わるため、1件ずつ確認するもの
-  const PROOF_RULES = [
+  const BUILTIN_RULES = [
     // --- 補助的な用法はひらがな ---
-    { re: /出来(?=る|な[いかけくら]|ま[すしせ]|た|て|ず|れ|ぬ)/g, to: 'でき', auto: true, desc: '「できる」はひらがな書きにします。' },
-    { re: /(?<=[てで])下さ(?=[いっ])/g, to: 'くださ', auto: true, desc: '「～てください」の補助動詞はひらがな書きにします。' },
-    { re: /(?<=[てで])頂(?=[いかきくけこ])/g, to: 'いただ', auto: true, desc: '「～ていただく」の補助動詞はひらがな書きにします。' },
-    { re: /(?<=[てで])欲し(?=[いかくけ])/g, to: 'ほし', auto: true, desc: '「～てほしい」はひらがな書きにします。' },
+    { re: /出来(?=る|な[いかけくら]|ま[すしせ]|た|て|ず|れ|ぬ)/g, to: 'でき', auto: true, src: 'K', desc: '「できる」はひらがな書きにします。' },
+    { re: /(?<=[てで])下さ(?=[いっ])/g, to: 'くださ', auto: true, src: 'N', desc: '「～てください」の補助動詞はひらがな書きにします。' },
+    { re: /(?<=[てで])頂(?=[いかきくけこ])/g, to: 'いただ', auto: true, src: 'KN', desc: '「～ていただく」の補助動詞はひらがな書きにします。' },
+    { re: /(?<=[てで])欲し(?=[いかくけ])/g, to: 'ほし', auto: true, src: 'K', desc: '「～てほしい」はひらがな書きにします。' },
     { re: /(?<![を一合誘招極送引拉筆風])致(?=し(?!方)|す)/g, to: 'いた', auto: false, desc: '「～いたします」の補助動詞はひらがな書きにします。' },
-    { re: /(?<=[てで])行(?=[くきけこっ])/g, to: 'い', auto: false, desc: '「～ていく」はひらがな書き。実際に移動する意味なら漢字のままです。' },
-    { re: /(?<=[てで])見(?=[るたてよ])/g, to: 'み', auto: false, desc: '「～てみる」はひらがな書き。目で見る意味なら漢字のままです。' },
-    { re: /(?<=[てで])置(?=[くきいけこ])/g, to: 'お', auto: false, desc: '「～ておく」はひらがな書き。物を置く意味なら漢字のままです。' },
-    { re: /(?<=[てで])良い/g, to: 'よい', auto: false, desc: '「～てよい」はひらがな書きにします。' },
-    { re: /(?<=[がはも])無(?=[いくかけ])/g, to: 'な', auto: false, desc: '「～がない」はひらがな書きを基本にします。' },
+    { re: /(?<=[てで])行(?=[くきけこっ])/g, to: 'い', auto: false, src: 'KN', desc: '「～ていく」はひらがな書き。実際に移動する意味なら漢字のままです。' },
+    { re: /(?<=[てで])見(?=[るたてよ])/g, to: 'み', auto: false, src: 'KN', desc: '「～てみる」はひらがな書き。目で見る意味なら漢字のままです。' },
+    { re: /(?<=[てで])置(?=[くきいけこ])/g, to: 'お', auto: false, src: 'N', desc: '「～ておく」はひらがな書き。物を置く意味なら漢字のままです。' },
+    { re: /(?<=[てで])良い/g, to: 'よい', auto: false, src: 'KN', desc: '「～てよい」はひらがな書きにします。' },
+    { re: /(?<=[がはも])無(?=[いくかけ])/g, to: 'な', auto: false, src: 'KN', desc: '「～がない」はひらがな書きを基本にします。' },
 
     // --- 形式名詞 ---
-    { re: /(?<=[るたいなうの])事(?=[がをはもにでと、。])/g, to: 'こと', auto: false, desc: '形式名詞の「こと」はひらがな書き。具体的な出来事なら漢字のままです。' },
-    { re: /(?<=[るたいなの])時(?=[はにも、])/g, to: 'とき', auto: false, desc: '「～の場合」の意味なら「とき」。時刻や時点なら漢字のままです。' },
-    { re: /(?<=[のるたがな])為(?=[にの、。で])/g, to: 'ため', auto: true, desc: '「ため」はひらがな書きにします。' },
-    { re: /(?<=[供者民員人])達(?![成す])/g, to: 'たち', auto: false, desc: '接尾語の「たち」はひらがな書きにします。' },
+    { re: /(?<=[るたいなうの])事(?=[がをはもにでと、。])/g, to: 'こと', auto: false, src: 'KN', desc: '形式名詞の「こと」はひらがな書き。具体的な出来事なら漢字のままです。' },
+    { re: /(?<=[るたいなの])時(?=[はにも、])/g, to: 'とき', auto: false, src: 'KN', desc: '「～の場合」の意味なら「とき」。時刻や時点なら漢字のままです。' },
+    { re: /(?<=[のるたがな])為(?=[にの、。で])/g, to: 'ため', auto: true, src: 'K', desc: '「ため」はひらがな書きにします。' },
+    { re: /(?<=[供者民員人])達(?![成す])/g, to: 'たち', auto: false, src: 'K', desc: '接尾語の「たち」はひらがな書きにします。' },
 
     // --- 助詞・接続の言い回し ---
     { re: /に於(?=い|け)/g, to: 'にお', auto: true, desc: '「において」「における」はひらがな書きにします。' },
-    { re: /に依(?=り|っ|る)/g, to: 'によ', auto: true, desc: '「による」はひらがな書きにします。' },
+    { re: /に依(?=り|っ|る)/g, to: 'によ', auto: true, src: 'K', desc: '「による」はひらがな書きにします。' },
     { re: /に渡(?=り|っ|る)/g, to: 'にわた', auto: false, desc: '期間や範囲の「にわたり」はひらがな書き。橋などを渡る意味なら漢字のままです。' },
     { re: /にも(?:関わ|関|拘わ|拘)らず/g, to: 'にもかかわらず', auto: true, desc: '「にもかかわらず」はひらがな書きにします。' },
     { re: /と言う/g, to: 'という', auto: false, desc: '伝聞や説明の「という」はひらがな書き。発言する意味なら漢字のままです。' },
     { re: /迄/g, to: 'まで', auto: true, desc: '助詞の「まで」はひらがな書きにします。' },
     { re: /(?<=[年月日回])毎(?=に|の)/g, to: 'ごと', auto: false, desc: '接尾語の「ごと」はひらがな書きにします。' },
-    { re: /づつ/g, to: 'ずつ', auto: true, desc: '現代仮名遣いでは「ずつ」を使います。' },
+    { re: /づつ/g, to: 'ずつ', auto: true, src: 'G', desc: '現代仮名遣いでは「ずつ」を使います。' },
     { re: /(?<=[しりきいみえげけ])易い/g, to: 'やすい', auto: true, desc: '「～しやすい」はひらがな書きにします。' },
 
     // --- 接続詞・副詞・連体詞など ---
-    { re: /又(?=、)/g, to: 'また', auto: true, desc: '接続詞の「また」はひらがな書きにします（「又は」は漢字）。' },
-    { re: /(?<![にをへ])従って(?=、)/g, to: 'したがって', auto: true, desc: '接続詞の「したがって」はひらがな書きにします。' },
-    { re: /但し/g, to: 'ただし', auto: true, desc: '接続詞の「ただし」はひらがな書きにします。' },
+    { re: /又(?=、)/g, to: 'また', auto: true, src: 'KN', desc: '接続詞の「また」はひらがな書きにします（「又は」は漢字）。' },
+    { re: /(?<![にをへ])従って(?=、)/g, to: 'したがって', auto: true, src: 'KN', desc: '接続詞の「したがって」はひらがな書きにします。' },
+    { re: /但し/g, to: 'ただし', auto: true, src: 'KN', desc: '接続詞の「ただし」はひらがな書きにします。' },
     { re: /尚(?=、)/g, to: 'なお', auto: true, desc: '接続詞の「なお」はひらがな書きにします。' },
-    { re: /且つ/g, to: 'かつ', auto: true, desc: '接続詞の「かつ」はひらがな書きにします。' },
+    { re: /且つ/g, to: 'かつ', auto: true, src: 'KN', desc: '接続詞の「かつ」はひらがな書きにします。' },
     { re: /因みに/g, to: 'ちなみに', auto: true, desc: '「ちなみに」はひらがな書きにします。' },
-    { re: /此の/g, to: 'この', auto: true, desc: '「この」はひらがな書きにします。' },
-    { re: /其の/g, to: 'その', auto: true, desc: '「その」はひらがな書きにします。' },
+    { re: /此の/g, to: 'この', auto: true, src: 'K', desc: '「この」はひらがな書きにします。' },
+    { re: /其の/g, to: 'その', auto: true, src: 'K', desc: '「その」はひらがな書きにします。' },
     { re: /何故/g, to: 'なぜ', auto: true, desc: '「なぜ」はひらがな書きにします。' },
-    { re: /予め/g, to: 'あらかじめ', auto: true, desc: '「あらかじめ」はひらがな書きにします。' },
+    { re: /予め/g, to: 'あらかじめ', auto: true, src: 'K', desc: '「あらかじめ」はひらがな書きにします。' },
     { re: /殆(?:ど|んど)/g, to: 'ほとんど', auto: true, desc: '「ほとんど」はひらがな書きにします。' },
-    { re: /沢山(?!の?[市町村川駅])/g, to: 'たくさん', auto: false, desc: '「たくさん」はひらがな書き。人名・地名なら漢字のままです。' },
-    { re: /色々/g, to: 'いろいろ', auto: true, desc: '「いろいろ」はひらがな書きにします。' },
-    { re: /丁度/g, to: 'ちょうど', auto: true, desc: '「ちょうど」はひらがな書きにします。' },
+    { re: /沢山(?!の?[市町村川駅])/g, to: 'たくさん', auto: false, src: 'K', desc: '「たくさん」はひらがな書き。人名・地名なら漢字のままです。' },
+    { re: /色々/g, to: 'いろいろ', auto: true, src: 'K', desc: '「いろいろ」はひらがな書きにします。' },
+    { re: /丁度/g, to: 'ちょうど', auto: true, src: 'K', desc: '「ちょうど」はひらがな書きにします。' },
     { re: /暫く/g, to: 'しばらく', auto: true, desc: '「しばらく」はひらがな書きにします。' },
-    { re: /敢えて/g, to: 'あえて', auto: true, desc: '「あえて」はひらがな書きにします。' },
-    { re: /宜しく/g, to: 'よろしく', auto: true, desc: '「よろしく」はひらがな書きにします。' },
-    { re: /有(?:難|り難)う/g, to: 'ありがとう', auto: true, desc: '「ありがとう」はひらがな書きにします。' },
+    { re: /敢えて/g, to: 'あえて', auto: true, src: 'K', desc: '「あえて」はひらがな書きにします。' },
+    { re: /宜しく/g, to: 'よろしく', auto: true, src: 'K', desc: '「よろしく」はひらがな書きにします。' },
+    { re: /有(?:難|り難)う/g, to: 'ありがとう', auto: true, src: 'K', desc: '「ありがとう」はひらがな書きにします。' },
     { re: /貰(?=[いうえおわっ])/g, to: 'もら', auto: true, desc: '「もらう」はひらがな書きにします。' },
-    { re: /概ね/g, to: 'おおむね', auto: false, desc: '「おおむね」はひらがな書きを基本にします。' },
+    { re: /概ね/g, to: 'おおむね', auto: false, src: 'K', desc: '「おおむね」はひらがな書きを基本にします。' },
     { re: /是非(?=と?も?、|とも)/g, to: 'ぜひ', auto: false, desc: '副詞の「ぜひ」はひらがな書き。「是非を問う」は漢字のままです。' },
 
     // --- 数え方 ---
-    { re: /(?<=[0-9０-９一二三四五六七八九十百数何])[ヶケヵカ](?=[月国年]|所(?!村))/g, to: 'か', auto: true, desc: '数に続く「か月」「か所」などは、ひらがなの「か」を使います。' },
+    { re: /(?<=[0-9０-９一二三四五六七八九十百数何])[ヶケヵカ](?=[月国年]|所(?!村))/g, to: 'か', auto: true, src: 'K', desc: '数に続く「か月」「か所」などは、ひらがなの「か」を使います。' },
 
     // --- 送り仮名・表記 ---
-    { re: /(?<![一-龠])行な(?=[わいうえおっ])/g, to: '行', auto: true, desc: '「行う」と送ります。' },
-    { re: /表わ(?=[さしすせそ])/g, to: '表', auto: true, desc: '「表す」と送ります。' },
-    { re: /終(?=[るり])/g, to: '終わ', auto: true, desc: '「終わる」と送ります。' },
-    { re: /(?<!大)変(?=[るりっ])/g, to: '変わ', auto: true, desc: '「変わる」と送ります。' },
-    { re: /少い/g, to: '少ない', auto: true, desc: '「少ない」と送ります。' },
-    { re: /当り前/g, to: '当たり前', auto: true, desc: '「当たり前」と送ります。' },
+    { re: /(?<![一-龠])行な(?=[わいうえおっ])/g, to: '行', auto: true, src: 'O', desc: '「行う」と送ります。' },
+    { re: /表わ(?=[さしすせそ])/g, to: '表', auto: true, src: 'O', desc: '「表す」と送ります。' },
+    { re: /終(?=[るり])/g, to: '終わ', auto: true, src: 'O', desc: '「終わる」と送ります。' },
+    { re: /(?<!大)変(?=[るりっ])/g, to: '変わ', auto: true, src: 'O', desc: '「変わる」と送ります。' },
+    { re: /少い/g, to: '少ない', auto: true, src: 'O', desc: '「少ない」と送ります。' },
+    { re: /当り前/g, to: '当たり前', auto: true, src: 'O', desc: '「当たり前」と送ります。' },
     { re: /引続き/g, to: '引き続き', auto: true, desc: '「引き続き」と送ります。' },
     { re: /取組(?=[むまもん](?!の))/g, to: '取り組', auto: true, desc: '動詞は「取り組む」と送ります。' },
     { re: /取り?組み(?=[をがはのにもと、。])/g, to: '取組', auto: false, desc: '名詞は「取組」と書きます（動詞は「取り組む」）。' },
-    { re: /手続き/g, to: '手続', auto: false, desc: '名詞は「手続」と書きます。' },
+    { re: /手続き/g, to: '手続', auto: false, src: 'KN', desc: '名詞は「手続」と書きます。' },
     { re: /一諸/g, to: '一緒', auto: true, desc: '「一緒」の誤字です。' },
 
     // --- 文法・記号 ---
-    { re: /(?<=[0-9０-９])[ 　]+(?=[^\s0-9０-９⏎])|(?<=[^\s0-9０-９⏎])[ 　]+(?=[0-9０-９])/g, to: '', auto: true, name: '数字の前後のスペース → 削除', desc: '数字と文字の間にはスペースを入れません。' },
+    { re: /(?<=[0-9０-９])[ 　]+(?=[^\s0-9０-９⏎])|(?<=[^\s0-9０-９⏎])[ 　]+(?=[0-9０-９])/g, to: '', auto: true, src: 'P', name: '数字の前後のスペース → 削除', desc: '数字と文字の間にはスペースを入れません。' },
     { re: /(?<=見|食べ|来|出|受け|決め|考え)れ(?=る|な[いかく]|ま[すせ])/g, to: 'られ', auto: false, desc: '「ら抜き言葉」の可能性があります。' },
     { re: /。{2,}/g, to: '。', auto: true, desc: '句点が重なっています。' },
     { re: /、{2,}/g, to: '、', auto: true, desc: '読点が重なっています。' }
+  ];
+
+  // 追加した用語を先に調べるので、標準のルールより優先される
+  const PROOF_RULES = [
+    ...CUSTOM_WORDS.filter((w) => w.from).map((w) => ({
+      re: new RegExp(w.from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'),
+      to: w.to || '', auto: w.auto === true, desc: w.desc || '', src: 'X',
+      // 「組」→「取組」のように正しい書き方が元の語を含むとき、直した後の語を再び指摘しない
+      fixedOffset: (w.to || '').indexOf(w.from)
+    })),
+    ...BUILTIN_RULES
   ];
 
   // サンプル原稿
@@ -1336,6 +1407,7 @@
         for (const m of text.matchAll(rule.re)) {
           const start = m.index;
           const end = start + m[0].length;
+          if (rule.fixedOffset >= 0 && text.startsWith(rule.to, start - rule.fixedOffset)) continue;
           if (found.some((h) => start < h.end && end > h.start)) continue;
           const before = text.slice(Math.max(0, start - 8), start);
           const after = text.slice(end, end + 8);
@@ -1377,6 +1449,8 @@
             el('span', { class: 'tag ' + (h.rule.auto ? 'tag-half' : 'tag-manual') }, h.rule.auto ? '自動置換' : '要確認'),
             isIgnored ? el('span', { class: 'tag tag-width' }, '無視中') : null),
           el('div', { class: 'proof-desc' }, h.rule.desc),
+          el('div', { class: 'proof-desc' }, '根拠：' + (h.rule.src
+            ? Array.from(h.rule.src, (c) => SOURCES[c]).join('、') : '一般的な書き方（公的な資料では未確認）')),
           el('div', { class: 'proof-where' }, `${h.target.where}：…${h.before}`, el('mark', null, h.from), `${h.after}…`)),
         isIgnored ? null : el('div', { class: 'btn-row' },
           el('button', { type: 'button', class: 'btn btn-primary btn-sm', onclick: () => { applyFix(h); renderParas(); } }, '置換して訂正'),
@@ -1527,23 +1601,64 @@
     toast(ok ? 'テキストをコピーしました' : 'コピーできませんでした。テキストを選択してコピーしてください', !ok);
   }
 
+  const wordInputs = { orient: $('wordOrient'), margin: $('wordMargin'), size: $('wordSize'), wrap: $('wordWrap') };
+  const MM = 1440 / 25.4;             // 1mm（twip）
+  const CELL_PAD = 80;                // セルの左右の余白（twip）
+  const LINE_HEIGHT = 1.4;            // 行の高さ（文字の大きさに対する倍率）
+  const floorHalf = (n) => Math.floor(n * 2) / 2;   // Wordの文字サイズは0.5pt刻み
+
+  // 用紙と文字の寸法を決める。表は常に、余白を除いた横幅いっぱいに広げる
+  function wordMetrics() {
+    const opt = Object.fromEntries(Object.entries(wordInputs).map(([k, i]) => [k, i.value]));
+    const landscape = opt.orient === 'landscape';
+    const [pageW, pageH] = landscape ? [297, 210] : [210, 297];
+    const marginX = Math.round(Number(opt.margin) * MM);
+    const marginY = Math.round(15 * MM);
+    const tableW = Math.round(pageW * MM) - marginX * 2;
+    const flow = opt.wrap === 'flow';
+
+    let pt;
+    if (flow) {
+      pt = opt.size === 'auto' ? 12 : Number(opt.size);
+    } else {
+      // ラベル列2.5字分と、本文（ぶら下げ用に1字分を足す）が横幅に入る最大の大きさ
+      const fitW = (tableW - CELL_PAD * 4) / (2.5 + state.cfg.charsPerLine + 1) / 20;
+      if (opt.size === 'auto') {
+        // 1ページに収まる大きさにする。見出しと議員名の分として4行みておく
+        const lines = state.layouts.reduce((n, l) => n + l.lines.length, 0) + 4;
+        const fitH = (pageH * MM - marginY * 2 - state.paras.length * 80) / lines / LINE_HEIGHT / 20;
+        pt = Math.min(fitW, Math.max(10.5, fitH));
+      } else {
+        pt = Math.min(fitW, Number(opt.size));
+      }
+      pt = floorHalf(pt);
+    }
+    const colLabel = Math.round(pt * 20 * 2.5) + CELL_PAD * 2;
+    return { opt, landscape, flow, marginX, marginY, tableW, pt, colLabel, colBody: tableW - colLabel };
+  }
+
+  function renderWordSummary() {
+    const m = wordMetrics();
+    const reduced = m.opt.size !== 'auto' && m.pt < Number(m.opt.size);
+    $('wordSummary').textContent = `表の幅 ${Math.round(m.tableW / MM)}mm ／ 本文 ${m.pt}pt` +
+      (reduced ? `（${m.opt.size}ptでは${state.cfg.charsPerLine}字が横幅に入らないため小さくしています）` : '') +
+      (m.flow ? ' ／ 1行の字数は紙面と変わります' : ` ／ 1行${state.cfg.charsPerLine}字で、紙面プレビューと同じ改行`);
+  }
+
   function buildWordDocument() {
     const D = window.docx;
-    const PT = 10.5;                      // 本文の文字サイズ（ポイント）
-    const EM = PT * 20;                   // 1字分の幅（twip）
+    const { landscape, flow, marginX, marginY, tableW, pt, colLabel, colBody } = wordMetrics();
     const FONT = { ascii: 'ＭＳ 明朝', hAnsi: 'ＭＳ 明朝', eastAsia: 'ＭＳ 明朝', cs: 'ＭＳ 明朝' };
-    const run = (text, opt) => new D.TextRun({ text, font: FONT, size: PT * 2, ...opt });
+    const run = (text, opt) => new D.TextRun({ text, font: FONT, size: pt * 2, ...opt });
     // 英数字の前後に自動で入る隙間を切り、プレビューの字数と合わせる
-    const para = (children, opt) => new D.Paragraph({
-      children, autoSpaceLatinAndEastAsianText: false, autoSpaceEastAsianText: false, ...opt
+    const para = (children, opt, size = pt) => new D.Paragraph({
+      children, autoSpaceLatinAndEastAsianText: false, autoSpaceEastAsianText: false, ...opt,
+      spacing: { line: Math.round(size * 20 * LINE_HEIGHT), lineRule: D.LineRuleType.EXACT, ...(opt && opt.spacing) }
     });
 
-    const colLabel = EM * 2.5 + 160;    // 「要望」が折り返さないよう少し余裕を持たせる
-    // 右列は、ぶら下げの句読点が次の行に送られないよう1字分の余白を足す
-    const colBody = EM * (state.cfg.charsPerLine + 1) + 160;
     const cell = (width, shaded, child) => new D.TableCell({
       width: { size: width, type: D.WidthType.DXA },
-      margins: { top: 40, bottom: 40, left: 80, right: 80 },
+      margins: { top: 40, bottom: 40, left: CELL_PAD, right: CELL_PAD },
       shading: shaded ? { type: D.ShadingType.CLEAR, color: 'auto', fill: 'E2E8F0' } : undefined,
       children: [child]
     });
@@ -1564,6 +1679,10 @@
       }));
     };
 
+    // 横幅いっぱいに流すときは、手動改行だけを反映し、折り返しはWordに任せる
+    const flowRuns = (text) => normalizeWidth(text).trimEnd().replace(/⏎$/, '').split(/⏎\n?|\n/)
+      .map((t, k) => run(t, { break: k ? 1 : undefined }));
+
     const rows = [];
     state.paras.forEach((p, i) => {
       const { lines } = state.layouts[i];
@@ -1573,7 +1692,7 @@
         cantSplit: true,
         children: [
           cell(colLabel, shaded, para([run(toFull(p.label), { bold: true })], { alignment: D.AlignmentType.CENTER })),
-          cell(colBody, shaded, para(lines.flatMap((l, j) => lineRuns(l, j === 0))))
+          cell(colBody, shaded, para(flow ? flowRuns(p.text) : lines.flatMap((l, j) => lineRuns(l, j === 0))))
         ]
       }));
     });
@@ -1581,23 +1700,27 @@
     const member = $('inputMember').value.trim();
     const heading = normalizeWidth($('inputHeading').value.trim());
     const children = [];
-    if (member) children.push(para([run(`議員名：${member}`)], { spacing: { after: 80 } }));
-    if (heading) children.push(para([run(heading, { bold: true, size: 28 })], { spacing: { after: 160 } }));
+    const memberPt = Math.max(10.5, floorHalf(pt * 0.7));
+    // 見出しは本文より大きくし、できるだけ1行に収める
+    const headingPt = Math.max(12, floorHalf(Math.min(pt * 1.3, tableW / 20 / (countChars(heading) + 0.5))));
+    if (member) children.push(para([run(`議員名：${member}`, { size: memberPt * 2 })], { spacing: { after: 80 } }, memberPt));
+    if (heading) children.push(para([run(heading, { bold: true, size: headingPt * 2 })], { spacing: { after: 160 } }, headingPt));
     children.push(new D.Table({
-      width: { size: colLabel + colBody, type: D.WidthType.DXA },
+      width: { size: tableW, type: D.WidthType.DXA },
       columnWidths: [colLabel, colBody],
       layout: D.TableLayoutType.FIXED,
       rows
     }));
-    children.push(para([]));   // Wordは表の後ろに段落が必要
+    children.push(para([], null, 1));   // Wordは表の後ろに段落が必要
 
     return new D.Document({
       title: '議会報 一般質問原稿',
       creator: '',
       sections: [{
         properties: { page: {
-          size: { width: 11906, height: 16838 },   // A4
-          margin: { top: 1134, bottom: 1134, left: 1134, right: 1134 }
+          // A4。横向きのときは、ライブラリが幅と高さを入れ替える
+          size: { width: 11906, height: 16838, orientation: landscape ? D.PageOrientation.LANDSCAPE : D.PageOrientation.PORTRAIT },
+          margin: { top: marginY, bottom: marginY, left: marginX, right: marginX }
         } },
         children
       }]
@@ -1650,6 +1773,7 @@
     renderGrid();
     renderParaFoot();
     renderProof();
+    renderWordSummary();
     $('outputPreview').value = buildOutputText();
   }
 
@@ -1660,6 +1784,10 @@
   for (const input of Object.values(cfgInputs)) {
     input.addEventListener('input', () => { readCfg(); refresh(); });
     input.addEventListener('change', writeCfg);   // 範囲外の値は入力後に補正する
+  }
+  for (const [key, input] of Object.entries(wordInputs)) {
+    input.value = DEFAULT_WORD[key];
+    input.addEventListener('change', renderWordSummary);
   }
   $('btnResetCfg').addEventListener('click', () => {
     state.cfg = { ...DEFAULT_CFG };
@@ -1678,6 +1806,16 @@
     for (const p of state.paras) p.text = preFormat(p.text);
     renderParas();
     toast('全体を整形しました');
+  });
+  $('btnClearAll').addEventListener('click', () => {
+    const inputs = [$('inputMember'), $('inputHeading'), $('importText')];
+    if (!hasContent() && !inputs.some((i) => i.value.trim())) { toast('削除する入力はありません'); return; }
+    if (!confirm('議員名・個人見出し・すべての段落を削除します。元に戻せません。よろしいですか？')) return;
+    for (const i of inputs) i.value = '';
+    state.paras = [newPara('Q'), newPara('A')];
+    state.ignored.clear();
+    renderParas();
+    toast('入力をすべて削除しました');
   });
   $('btnLoadSample').addEventListener('click', () => {
     if ((hasContent() || $('inputHeading').value.trim()) && !confirm('入力中の内容を消して、サンプルを読み込みますか？')) return;
