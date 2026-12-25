@@ -530,6 +530,9 @@
       color: #0f172a;
       flex-shrink: 0;
     }
+    /* 全角のカッコは字面が片側に寄っているため、0.5字の枠に字面のある側を合わせる */
+    .char-box.is-open { justify-content: flex-end; }
+    .char-box.is-close { justify-content: flex-start; }
     .char-box.is-half { background: var(--half-bg); }
     .char-box.is-fullnum { background: var(--fullnum-bg); }
     .char-box.is-squeezed > span {
@@ -624,6 +627,20 @@
       font-size: 12.5px;
       background: #f8fafc;
     }
+
+    /* 早見表 */
+    .guide summary {
+      padding: 10px 14px;
+      background: var(--bg-subtle);
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--navy);
+      cursor: pointer;
+    }
+    .guide table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .guide th, .guide td { border: 1px solid var(--border); padding: 5px 8px; text-align: left; }
+    .guide th { background: var(--bg-subtle); color: var(--text-muted); }
+    .guide ul { margin: 10px 0 0; padding-left: 1.4em; font-size: 12px; }
 
     /* トースト通知 */
     .toast-wrap {
@@ -746,6 +763,35 @@
         <p style="margin:8px 0 0; font-size:11px; color:var(--text-muted);">※各テキストエリアで「手動改行を挿入」を押すと、カーソル位置に強制改行（<code>⏎</code>）が入り、任意の位置で改行調整できます。</p>
       </div>
     </section>
+
+    <section class="card">
+      <details class="guide">
+        <summary>文字の数え方早見表・改行の決まり</summary>
+        <div class="card-body">
+          <table>
+            <thead><tr><th>文字</th><th>数え方</th><th>例</th></tr></thead>
+            <tbody>
+              <tr><td>漢字・ひらがな・カタカナ</td><td>1字</td><td>市議会＝3字</td></tr>
+              <tr><td>句読点「、」「。」、「？」「！」</td><td>1字</td><td>です。＝3字</td></tr>
+              <tr><td>英字（半角で書いても）</td><td>1字</td><td>Ａ案・Ｂ案＝5字</td></tr>
+              <tr><td>1桁の数字</td><td>1字</td><td>第３期＝3字</td></tr>
+              <tr><td>2桁以上の数字</td><td>1桁0.5字</td><td>100万円＝3.5字</td></tr>
+              <tr><td>数字の小数点・カンマ</td><td>0.5字</td><td>1,000人＝3.5字</td></tr>
+              <tr><td>数字に続く「%」</td><td>0.5字</td><td>50%＝1.5字、５%＝1.5字</td></tr>
+              <tr><td>カッコ ( )「 」『 』など</td><td>片側0.5字</td><td>(仮称)＝3字</td></tr>
+            </tbody>
+          </table>
+          <ul>
+            <li>句読点が行からあふれるときは、行の外側にはみ出させます（字数は変わりません）。</li>
+            <li>閉じカッコは行頭に、始めカッコは行末に置きません。直前の文字と一緒に次の行へ送ります。</li>
+            <li>「1,000」や「千万」のような数字のまとまりは、途中で改行しません。</li>
+            <li>小さい「っ」「ゃ」、「ー」「？」「！」などは、行頭に来ることがあります。</li>
+            <li>段落の最後の行が1字だけのときは、最後の2行の文字の幅を90%まで細くして1行に収めます。</li>
+            <li>数字と文字の間にスペースは入れません。</li>
+          </ul>
+        </div>
+      </details>
+    </section>
   </div>
 
   <div class="col-stack">
@@ -759,7 +805,7 @@
       <div id="panel-preview" class="tab-panel active">
         <div class="meter-box">
           <div class="meter-top">
-            <strong id="meterLabel">本文 0 / 18 行（概算 0.0 字）</strong>
+            <strong id="meterLabel">本文 0 / 18 行（概算 0.0 字 ／ 目安 378 字）</strong>
             <span id="meterRemain" style="color:var(--text-muted); font-weight:600;">残り 18 行</span>
           </div>
           <div class="meter-track"><div id="meterFill" class="meter-fill"></div></div>
@@ -767,10 +813,10 @@
         <div id="alertOver" class="alert-banner danger"></div>
         <div id="alertOk" class="alert-banner ok"></div>
         <div class="legend">
-          <span class="legend-item"><span class="swatch" style="background:var(--half-bg); border-color:#fb923c;"></span>0.5字（2桁以上の数字・カッコ・. , %）</span>
+          <span class="legend-item"><span class="swatch" style="background:var(--half-bg); border-color:#fb923c;"></span>0.5字（2桁以上の数字・カッコ・数字の . , %）</span>
           <span class="legend-item"><span class="swatch" style="background:var(--fullnum-bg); border-color:#60a5fa;"></span>1字（1桁数字・英字）</span>
           <span class="legend-item"><span class="swatch" style="background:var(--bg-question);"></span>Q（質問）網掛け</span>
-          <span class="legend-item" style="color:var(--danger); font-weight:700;">。ぶら下げ</span>
+          <span class="legend-item" style="color:var(--danger); font-weight:700;">、。ぶら下げ</span>
           <span class="legend-item"><span class="tag tag-half">端数均等</span>文字間を広げて右端を揃える行</span>
         </div>
         <div class="paper-scroll">
@@ -830,25 +876,28 @@
   // 基本設定の標準値
   const DEFAULT_CFG = { headingMax: 27, charsPerLine: 21, maxLines: 18 };
 
-  // 0.5字として数える記号。2桁以上の数字も0.5字です。
-  // かぎカッコも0.5字にする場合は「」『』をここに足してください。
-  const HALF_CHARS = '().,%';
+  // 片側を0.5字（1組で1字）として数えるカッコ
+  const OPEN_BRACKETS = '([{「『【〔〈《';
+  const CLOSE_BRACKETS = ')]}」』】〕〉》';
 
-  // 行の先頭に置かない文字（行頭禁則）
-  const NO_LINE_START = '、。，．・：；？！)）」』】〕〉》］｝,.%％‰°℃ー～〜々ゝゞヽヾ' +
-    'ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ';
+  // 行末から余白にはみ出させる文字（ぶら下げ）
+  const PUNCTUATION = '、。';
 
-  // 行の末尾に置かない文字（行末禁則）
-  const NO_LINE_END = '(（「『【〔〈《［｛';
+  // 行の先頭に置かない文字。小さい「っ」「ゃ」、「ー」「？」「！」などは行頭に来てもよい
+  const NO_LINE_START = PUNCTUATION + CLOSE_BRACKETS;
 
-  // 行末からはみ出してよい文字（ぶら下げ）
-  const HANGING = '。';
+  // 行の末尾に置かない文字
+  const NO_LINE_END = OPEN_BRACKETS;
 
-  // 2つ続いたときに行をまたがせない文字
-  const INSEPARABLE = '…‥―—';
+  // 途中で改行しないまとまり：「1,000」「3.5%」のような数字と、「千万」のような漢数字の並び
+  const CLUSTER = /((?:\d+(?:[.,]\d+)*|[０-９])%?|[〇一二三四五六七八九十百千万億兆]{2,})/;
 
-  // 「自動（1行減らす）」で使う長体の下限（%）
-  const MIN_AUTO_SQUEEZE = 80;
+  // true にすると「6千万」の「6」と「千万」の間でも改行しません。
+  // 仕様書の組み見本（…約41億6／千万円）に合わせて false にしています。
+  const KEEP_DIGIT_WITH_KANJI = false;
+
+  // 段落の最後の行が1字だけのとき、前の行に収めるための長体の下限（%）
+  const MIN_SQUEEZE = 90;
 
   // 用字用例ルール
   //   auto: true  … 「自動置換を一括訂正」の対象（文脈にほぼ左右されないもの）
@@ -923,6 +972,7 @@
     { re: /一諸/g, to: '一緒', auto: true, desc: '「一緒」の誤字です。' },
 
     // --- 文法・記号 ---
+    { re: /(?<=[0-9０-９])[ 　]+(?=[^\s0-9０-９⏎])|(?<=[^\s0-9０-９⏎])[ 　]+(?=[0-9０-９])/g, to: '', auto: true, name: '数字の前後のスペース → 削除', desc: '数字と文字の間にはスペースを入れません。' },
     { re: /(?<=見|食べ|来|出|受け|決め|考え)れ(?=る|な[いかく]|ま[すせ])/g, to: 'られ', auto: false, desc: '「ら抜き言葉」の可能性があります。' },
     { re: /。{2,}/g, to: '。', auto: true, desc: '句点が重なっています。' },
     { re: /、{2,}/g, to: '、', auto: true, desc: '読点が重なっています。' }
@@ -937,6 +987,8 @@
       { label: 'A', text: '令和8年度から10か年で計画的に改修する。利用者の安全を最優先に、優先順位を付けて進めていく。' },
       { label: 'Q', text: '放課後に子どもが安心して過ごせる場所が不足している。空き教室を活用出来ないか。' },
       { label: 'A', text: '小学校3校で試行し、効果を検証する。課題を整理した上で、全16校への拡大を検討する。' },
+      { label: 'Q', text: '計画に市民の意見をどう生かすか。' },
+      { label: 'A', text: '市民100人の声をよく聞き、計画に反映していく。' },
       { label: '要望', text: '地域によって差が出ないよう、市民の声を聞いて進めて欲しい。' }
     ]
   };
@@ -957,7 +1009,9 @@
     return segmenter ? Array.from(segmenter.segment(s), (x) => x.segment) : Array.from(s);
   }
 
-  // 0.5字の文字は半角、1字の文字は全角にそろえる（改行と ⏎ はそのまま）
+  const isBracket = (ch) => OPEN_BRACKETS.includes(ch) || CLOSE_BRACKETS.includes(ch);
+
+  // 数字・英字・記号を、0.5字のものは半角、1字のものは全角にそろえる（改行と ⏎ はそのまま）
   function normalizeWidth(text) {
     return String(text)
       .replace(/\r\n?/g, '\n')
@@ -965,25 +1019,26 @@
       .replace(/[｡-ﾟ]+/g, (s) => s.normalize('NFKC'))
       .replace(/[！-～]+/g, toHalf)
       .replace(/[\t ]/g, '　')
-      .replace(/\d+(?:[.,]\d+)*|[!-~]/g, (s) => {
-        if (/^\d/.test(s)) return s.replace(/\D/g, '').length >= 2 ? s : toFull(s);
+      .replace(/(\d+(?:[.,]\d+)*)(%?)|[!-~]/g, (s, num, percent) => {
+        if (num) return (num.length >= 2 ? num : toFull(num)) + percent;
         if (s === ',') return '、';   // 数字の間にないカンマは読点とみなす
-        return HALF_CHARS.includes(s) ? s : toFull(s);
+        return isBracket(s) ? s : toFull(s);
       });
   }
 
-  // 事前整形：表記幅をそろえ、余分な空白と貼り付け由来の改行を取り除く
+  // 事前整形：表記幅をそろえ、余分な空白（数字の前後を含む）と貼り付け由来の改行を取り除く
   function preFormat(text) {
     return normalizeWidth(text)
       .replace(/　{2,}/g, '　')
       .split('\n').map((l) => l.replace(/^　+|　+$/g, '')).join('\n')
       .replace(/(?<!⏎)\n/g, '')
       .replace(/([。、])　+/g, '$1')
+      .replace(/(?<=[\d０-９])　(?=[^\d０-９])|(?<=[^\d０-９])　(?=[\d０-９])/g, '')
       .trim();
   }
 
   // 正規化済みの1文字の幅。0.5字を1、1字を2として整数で扱う
-  const unitOf = (ch) => (/^\d$/.test(ch) || HALF_CHARS.includes(ch) ? 1 : 2);
+  const unitOf = (ch) => (/^[\d.,%]$/.test(ch) || isBracket(ch) ? 1 : 2);
 
   function countChars(text) {
     return splitChars(normalizeWidth(text).replace(/[⏎\n]/g, ''))
@@ -997,94 +1052,94 @@
    * 3. 組版（行分割）
    * ===================================================================== */
 
-  // 行の途中で切れない単位に分ける。2桁以上の数字は1つのかたまりとして扱う
-  function toAtoms(segment) {
-    const atoms = [];
-    for (const part of segment.split(/(\d+(?:[.,]\d+)*)/)) {
-      if (!part) continue;
-      if (/^\d/.test(part)) atoms.push({ chars: Array.from(part), units: part.length });
-      else for (const ch of splitChars(part)) atoms.push({ chars: [ch], units: unitOf(ch) });
-    }
-    return atoms;
+  const lastOf = (arr) => arr[arr.length - 1];
+
+  // 行の途中で切れない単位に分ける
+  function toAtoms(segment, ignoreRules) {
+    const atomOf = (chars) => ({ chars, units: chars.reduce((n, ch) => n + unitOf(ch), 0) });
+    if (ignoreRules) return splitChars(segment).map((ch) => atomOf([ch]));
+    // CLUSTER はカッコ付きなので、split の奇数番目がまとまりになる
+    return segment.split(CLUSTER).flatMap((part, i) => (
+      i % 2 ? [atomOf(Array.from(part))] : splitChars(part).map((ch) => atomOf([ch]))));
   }
 
   // atoms[i] の直前で改行してよいか
-  function canBreakBefore(atoms, i) {
-    const prev = atoms[i - 1].chars[atoms[i - 1].chars.length - 1];
+  function canBreakBefore(atoms, i, ignoreRules) {
+    if (ignoreRules) return true;
+    const prev = lastOf(atoms[i - 1].chars);
     const next = atoms[i].chars[0];
-    if (NO_LINE_START.includes(next)) return false;
-    if (NO_LINE_END.includes(prev)) return false;
-    if (prev === next && INSEPARABLE.includes(next)) return false;
+    if (NO_LINE_START.includes(next) || NO_LINE_END.includes(prev)) return false;
+    if (KEEP_DIGIT_WITH_KANJI && /[\d０-９]/.test(prev) && /[十百千万億兆]/.test(next)) return false;
     return true;
   }
 
   // 手動改行で区切られた1区間を行に分ける
-  function breakSegment(segment, charsPerLine, pct) {
-    const atoms = toAtoms(segment);
-    if (!atoms.length) return [{ chars: [], width: 0, hang: '', last: true }];
-    const capacity = charsPerLine * 2 * 100;
+  function breakSegment(segment, charsPerLine, ignoreRules) {
+    const atoms = toAtoms(segment, ignoreRules);
+    const capacity = charsPerLine * 2;
     const lines = [];
     let start = 0;
-    while (start < atoms.length) {
+    do {
       let used = 0;
       let end = start;
-      while (end < atoms.length && used + atoms[end].units * pct <= capacity) {
-        used += atoms[end].units * pct;
-        end++;
-      }
-      if (end === start) end = start + 1;   // 1行より長い数字は、そのまま1行に置く
+      while (end < atoms.length && used + atoms[end].units <= capacity) used += atoms[end++].units;
+      if (end === start && end < atoms.length) end++;   // 1行より長い数字は、そのまま1行に置く
       let hang = '';
-      let next = end;
       if (end < atoms.length) {
         const ch = atoms[end].chars[0];
-        if (HANGING.includes(ch) && (end + 1 === atoms.length || canBreakBefore(atoms, end + 1))) {
+        if (PUNCTUATION.includes(ch) && (end + 1 === atoms.length || canBreakBefore(atoms, end + 1, ignoreRules))) {
           hang = ch;
-          next = end + 1;
         } else {
           let b = end;
-          while (b > start && !canBreakBefore(atoms, b)) b--;
+          while (b > start && !canBreakBefore(atoms, b, ignoreRules)) b--;
           if (b > start) end = b;           // 禁則に触れない位置まで戻す（追い出し）
-          next = end;
         }
       }
       const taken = atoms.slice(start, end);
+      start = end + (hang ? 1 : 0);
       lines.push({
         chars: taken.flatMap((a) => a.chars),
-        width: taken.reduce((n, a) => n + a.units, 0) * pct / 200,
-        hang,
-        last: next >= atoms.length
+        width: taken.reduce((n, a) => n + a.units, 0) / 2,
+        hang, pct: 100, last: start >= atoms.length
       });
-      start = next;
-    }
+    } while (start < atoms.length);
     return lines;
   }
 
-  function layoutText(text, charsPerLine, pct) {
-    if (!text.replace(/[⏎\s]/g, '')) return [];
-    const segments = normalizeWidth(text).split(/⏎\n?|\n/);
-    while (segments.length && !segments[segments.length - 1].trim()) segments.pop();
-    return segments.flatMap((seg, i) => {
-      const lines = breakSegment(seg, charsPerLine, pct);
-      lines[lines.length - 1].manual = i < segments.length - 1;
-      return lines;
-    });
+  // 最後の行が1字だけ（句読点付きを含む）か
+  function isOneCharLine(line) {
+    const chars = line.chars.filter((ch) => !PUNCTUATION.includes(ch));
+    return chars.reduce((n, ch) => n + unitOf(ch), 0) <= 2;
   }
 
-  // 長体の指定を反映して段落を組む
-  function layoutPara(para, charsPerLine) {
-    let pct = 100;
-    let lines = layoutText(para.text, charsPerLine, 100);
-    if (para.squeeze === 'auto') {
-      for (let p = 99; p >= MIN_AUTO_SQUEEZE && lines.length > 1; p--) {
-        const tried = layoutText(para.text, charsPerLine, p);
-        if (tried.length < lines.length) { pct = p; lines = tried; break; }
-      }
-    } else if (para.squeeze !== '100') {
-      pct = Number(para.squeeze);
-      lines = layoutText(para.text, charsPerLine, pct);
+  // 最後の2行を、文字の幅を細くして1行にまとめる。下限までで収まらなければ null
+  function squeezeLines(prev, last, charsPerLine) {
+    const chars = [...prev.chars, ...(prev.hang ? [prev.hang] : []), ...last.chars, ...(last.hang ? [last.hang] : [])];
+    // 行末の句読点は右半分が空白なので0.5字とみなす（仕様書の「95%」の例と一致する）
+    const halfTail = PUNCTUATION.includes(lastOf(chars));
+    const width = chars.reduce((n, ch) => n + unitOf(ch), 0) / 2 - (halfTail ? 0.5 : 0);
+    const pct = Math.min(100, Math.floor(charsPerLine * 100 / width));
+    return pct < MIN_SQUEEZE ? null : { chars, width: width * pct / 100, hang: '', pct, halfTail, last: true };
+  }
+
+  // 段落を組む。ignoreRules は、禁則がなければ何行で済むかを調べるときに使う
+  function layoutPara(para, charsPerLine, ignoreRules) {
+    if (!para.text.replace(/[⏎\s]/g, '')) return { lines: [], squeezeFailed: false };
+    const segments = normalizeWidth(para.text).split(/⏎\n?|\n/);
+    while (!lastOf(segments).trim()) segments.pop();
+    const groups = segments.map((seg) => breakSegment(seg, charsPerLine, ignoreRules));
+
+    let squeezeFailed = false;
+    const tail = lastOf(groups);
+    if (para.squeeze === 'auto' && tail.length > 1 && isOneCharLine(lastOf(tail))) {
+      const merged = squeezeLines(tail[tail.length - 2], lastOf(tail), charsPerLine);
+      if (merged) tail.splice(-2, 2, merged);
+      else squeezeFailed = true;
     }
+    groups.slice(0, -1).forEach((g) => { lastOf(g).manual = true; });
+    const lines = groups.flat();
     for (const l of lines) l.justify = !l.last && charsPerLine - l.width > 0.001;
-    return { pct, lines };
+    return { lines, squeezeFailed };
   }
 
   /* =====================================================================
@@ -1092,13 +1147,14 @@
    * ===================================================================== */
 
   let nextId = 1;
-  const newPara = (label, text) => ({ id: nextId++, label, text: text || '', squeeze: '100' });
+  const newPara = (label, text) => ({ id: nextId++, label, text: text || '', squeeze: 'auto' });
 
   const state = {
     cfg: { ...DEFAULT_CFG },
     paras: [newPara('Q'), newPara('A')],
     ignored: new Set(),
     layouts: [],
+    looseTotal: 0,   // 禁則がない場合の合計行数
     hits: []
   };
 
@@ -1132,8 +1188,7 @@
    * ===================================================================== */
 
   const SQUEEZE_OPTIONS = [
-    ['100', '長体なし'], ['auto', '長体: 自動（1行減らす）'],
-    ['95', '長体 95%'], ['90', '長体 90%'], ['85', '長体 85%'], ['80', '長体 80%']
+    ['auto', '長体: 自動（最後が1字の行）'], ['off', '長体なし']
   ];
 
   // カーソル位置に ⏎ を入れる。execCommand を使うと Ctrl+Z で戻せる
@@ -1318,7 +1373,7 @@
       const tail = (h.after.match(/^[ぁ-ん]/) || [''])[0];
       return el('div', { class: 'proof-card' + (isIgnored ? ' ignored' : h.rule.auto ? ' auto' : '') },
         el('div', { class: 'proof-info' },
-          el('div', { class: 'proof-title' }, `「${h.from}${tail}」→「${h.rule.to}${tail}」`,
+          el('div', { class: 'proof-title' }, h.rule.name || `「${h.from}${tail}」→「${h.rule.to}${tail}」`,
             el('span', { class: 'tag ' + (h.rule.auto ? 'tag-half' : 'tag-manual') }, h.rule.auto ? '自動置換' : '要確認'),
             isIgnored ? el('span', { class: 'tag tag-width' }, '無視中') : null),
           el('div', { class: 'proof-desc' }, h.rule.desc),
@@ -1361,11 +1416,15 @@
     $('headingOverWarn').textContent = over ? `個人見出しが上限を ${fmtCount(n - max)}字 超えています。` : '';
   }
 
-  function renderCharBox(ch, pct) {
-    const units = unitOf(ch);
+  function renderCharBox(ch, line, isTail) {
+    const { pct } = line;
+    const half = isTail && line.halfTail;
+    const units = half ? 1 : unitOf(ch);
     const cls = ['char-box'];
-    if (units === 1) cls.push('is-half');
+    if (units === 1 && !half) cls.push('is-half');
     else if (/^[０-９Ａ-Ｚａ-ｚ]$/.test(ch)) cls.push('is-fullnum');
+    if (OPEN_BRACKETS.includes(ch)) cls.push('is-open');
+    if (CLOSE_BRACKETS.includes(ch) || half) cls.push('is-close');
     if (pct < 100) cls.push('is-squeezed');
     const glyph = el('span', pct < 100 ? { style: `transform:scaleX(${pct / 100})` } : null, ch);
     return el('span', { class: cls.join(' '), style: `width:calc(var(--cell) * ${units * pct / 200})` }, glyph);
@@ -1375,8 +1434,7 @@
     const { charsPerLine, maxLines } = state.cfg;
     const rows = [];
     state.paras.forEach((p, i) => {
-      const { lines, pct } = state.layouts[i];
-      lines.forEach((line, j) => {
+      state.layouts[i].lines.forEach((line, j) => {
         const no = rows.length + 1;
         const over = no > maxLines;
         const cls = ['grid-row'];
@@ -1388,13 +1446,13 @@
           el('div', { class: 'grid-rownum' + (over ? ' is-over' : '') }, String(no)),
           el('div', { class: 'grid-label-col' + lblCls }, j === 0 ? p.label : ''),
           el('div', { class: 'grid-cells', style: `width:calc(var(--cell) * ${charsPerLine})` },
-            el('div', { class: 'grid-cells-inner' + (line.justify ? ' justify-half' : '') }, ...line.chars.map((ch) => renderCharBox(ch, pct))),
+            el('div', { class: 'grid-cells-inner' + (line.justify ? ' justify-half' : '') }, ...line.chars.map((ch, k) => renderCharBox(ch, line, k === line.chars.length - 1))),
             line.hang ? el('span', { class: 'hanging-char' }, line.hang) : null),
           el('div', { class: 'grid-meta' },
             el('span', { class: 'tag tag-width' + (over ? ' over' : '') }, `${fmt1(line.width)}字`),
             line.justify ? el('span', { class: 'tag tag-half' }, '端数均等') : null,
             line.hang ? el('span', { class: 'tag tag-hang' }, 'ぶら下げ') : null,
-            pct < 100 ? el('span', { class: 'tag tag-squeeze' }, `長体${pct}%`) : null,
+            line.pct < 100 ? el('span', { class: 'tag tag-squeeze' }, `長体${line.pct}%`) : null,
             line.manual ? el('span', { class: 'tag tag-manual' }, '手動改行') : null)));
       });
     });
@@ -1402,12 +1460,12 @@
   }
 
   function renderMeter() {
-    const { maxLines } = state.cfg;
+    const { maxLines, charsPerLine } = state.cfg;
     const total = state.layouts.reduce((n, l) => n + l.lines.length, 0);
     const chars = state.paras.reduce((n, p) => n + countChars(p.text), 0);
     const remain = maxLines - total;
     const over = remain < 0;
-    $('meterLabel').textContent = `本文 ${total} / ${maxLines} 行（概算 ${fmt1(chars)} 字）`;
+    $('meterLabel').textContent = `本文 ${total} / ${maxLines} 行（概算 ${fmt1(chars)} 字 ／ 目安 ${maxLines * charsPerLine} 字）`;
     $('meterRemain').textContent = over ? `${-remain} 行オーバー` : `残り ${remain} 行`;
     $('meterRemain').style.color = over ? 'var(--danger)' : 'var(--text-muted)';
     $('meterFill').style.width = `${Math.min(100, total / maxLines * 100)}%`;
@@ -1415,17 +1473,24 @@
     $('hdrLinesBadge').textContent = `本文: ${total} / ${maxLines}行`;
     setPill($('hdrLinesBadge'), over ? 'is-danger' : total ? 'is-ok' : '');
     $('alertOver').classList.toggle('show', over);
-    $('alertOver').textContent = over ? `本文が ${-remain} 行オーバーしています。文章を短くするか、長体で調整してください。` : '';
+    // 禁則で短くなった行がなければ収まる場合は、印刷所での調整の対象になる
+    const adjustable = over && state.looseTotal <= maxLines;
+    $('alertOver').textContent = !over ? '' : `本文が ${-remain} 行オーバーしています。` + (adjustable
+      ? '改行の決まりで短くなった行が原因です。文章を短くできない場合は、印刷所で改行位置を調整します（最終手段）。'
+      : '文章を短くしてください。');
     $('alertOk').classList.toggle('show', !over && total > 0);
     $('alertOk').textContent = over ? '' : remain === 0 ? `ちょうど ${maxLines} 行に収まっています。` : `${maxLines} 行以内に収まっています（残り ${remain} 行）。`;
   }
 
   function renderParaFoot() {
     state.paras.forEach((p, i) => {
-      const { lines, pct } = state.layouts[i];
+      const { lines, squeezeFailed, looseLines } = state.layouts[i];
+      const squeezed = lines.find((l) => l.pct < 100);
       $(`paraCount${p.id}`).textContent = `${fmtCount(countChars(p.text))}字 ／ ${lines.length}行`;
-      $(`paraNote${p.id}`).textContent = p.squeeze !== 'auto' || !lines.length ? ''
-        : pct < 100 ? `長体${pct}%で1行減りました` : `長体${MIN_AUTO_SQUEEZE}%まででは行が減りません`;
+      $(`paraNote${p.id}`).textContent =
+        squeezed ? `最後の1字を長体${squeezed.pct}%で前の行に収めました`
+        : squeezeFailed ? `最後の行が1字です。長体${MIN_SQUEEZE}%まででは収まらないため、文章を調整してください`
+        : lines.length > looseLines ? `改行の決まりで${lines.length - looseLines}行増えています` : '';
     });
   }
 
@@ -1474,7 +1539,7 @@
     });
 
     const colLabel = EM * 2.5 + 160;    // 「要望」が折り返さないよう少し余裕を持たせる
-    // 右列は、ぶら下げの「。」が次の行に送られないよう1字分の余白を足す
+    // 右列は、ぶら下げの句読点が次の行に送られないよう1字分の余白を足す
     const colBody = EM * (state.cfg.charsPerLine + 1) + 160;
     const cell = (width, shaded, child) => new D.TableCell({
       width: { size: width, type: D.WidthType.DXA },
@@ -1483,18 +1548,32 @@
       children: [child]
     });
 
+    // 全角のカッコは文字の幅を50%にして、0.5字幅に収める
+    const isWideBracket = (ch) => ch.charCodeAt(0) > 0x7F && isBracket(ch);
+    const lineRuns = (line, isFirst) => {
+      const groups = [];
+      for (const ch of [...line.chars, line.hang]) {
+        const scale = isWideBracket(ch) ? line.pct / 2 : line.pct;
+        const g = lastOf(groups);
+        if (g && g.scale === scale) g.text += ch;
+        else groups.push({ text: ch, scale });
+      }
+      return groups.map((g, k) => run(g.text, {
+        break: k === 0 && !isFirst ? 1 : undefined,
+        scale: g.scale < 100 ? Math.floor(g.scale) : undefined
+      }));
+    };
+
     const rows = [];
     state.paras.forEach((p, i) => {
-      const { lines, pct } = state.layouts[i];
+      const { lines } = state.layouts[i];
       if (!lines.length) return;
       const shaded = p.label === 'Q';
       rows.push(new D.TableRow({
         cantSplit: true,
         children: [
           cell(colLabel, shaded, para([run(toFull(p.label), { bold: true })], { alignment: D.AlignmentType.CENTER })),
-          cell(colBody, shaded, para(lines.map((l, j) => run(l.chars.join('') + l.hang, {
-            break: j ? 1 : undefined, scale: pct < 100 ? pct : undefined
-          }))))
+          cell(colBody, shaded, para(lines.flatMap((l, j) => lineRuns(l, j === 0))))
         ]
       }));
     });
@@ -1561,7 +1640,10 @@
     const n = state.cfg.charsPerLine;
     $('editorTitle').textContent = `2. 段落エディタ（左枠「Q・A・要望」は${n}字カウント外）`;
     $('outputDesc').textContent = `左列2字幅（Q/A/要望）・右列${n}字幅（本文）の表形式Word（.docx）で保存できます。`;
-    state.layouts = state.paras.map((p) => layoutPara(p, n));
+    state.layouts = state.paras.map((p) => ({
+      ...layoutPara(p, n), looseLines: layoutPara(p, n, true).lines.length
+    }));
+    state.looseTotal = state.layouts.reduce((sum, l) => sum + l.looseLines, 0);
     state.hits = findHits();
     renderHeading();
     renderMeter();
